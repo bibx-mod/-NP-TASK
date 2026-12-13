@@ -1,0 +1,122 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --brand-crimson: #DC143C;
+    --brand-blue: #003893;
+    --brand-gold: #F5B301;
+    --brand-orange: #FF7A00;
+    --app-font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+    --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  html {
+    font-family: var(--app-font-family);
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body,
+  button,
+  input,
+  select,
+  textarea {
+    font-family: var(--app-font-family);
+  }
+
+  body {
+    line-height: 1.55;
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    line-height: 1.24;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle Nepali Dhaka-inspired thin geometric divider accent */
+.dhaka-strip {
+  height: 4px;
+  background-image: repeating-linear-gradient(
+    90deg,
+    #DC143C 0px,
+    #DC143C 12px,
+    #F5B301 12px,
+    #F5B301 16px,
+    #003893 16px,
+    #003893 28px,
+    #F5B301 28px,
+    #F5B301 32px
+  );
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.np-card-hover {
+  transition: transform 0.22s var(--ease-expo), border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.np-card-hover:hover {
+  transform: translateY(-2px);
+}
+
+@keyframes nptask-marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.nptask-marquee-track {
+  display: inline-flex;
+  white-space: nowrap;
+  will-change: transform;
+  animation: nptask-marquee 22s linear infinite;
+}
+
+.nptask-marquee-wrapper:hover .nptask-marquee-track,
+.nptask-marquee-wrapper:focus-within .nptask-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nptask-marquee-track {
+    animation: none;
+    white-space: normal;
+  }
+}
+
+/* Keep third-party ad widgets below Np Task sticky header (30), nav (40), drawer (80), and video modals (95+) */
+body > *:not(#root):not(script):not(style) {
+  z-index: 25 !important;
+}
+
+/* Suppress third-party popups/bars completely whenever 30s Video Ad / Watch Ad / Check-in Ad is open */
+body[data-nptask-ad-open="true"] > *:not(#root):not(script):not(style) {
+  display: none !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+}
+

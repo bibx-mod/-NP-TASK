@@ -1,0 +1,32 @@
+{
+  "id": "/",
+  "name": "Np Task — Complete Tasks, Earn Rewards",
+  "short_name": "Np Task",
+  "description": "Complete verified tasks, earn coins, promote links, maintain daily streaks, and withdraw real NPR to eSewa.",
+  "theme_color": "#040B24",
+  "background_color": "#040B24",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "start_url": "/",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png?v=20261212",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png?v=20261212",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png?v=20261212",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

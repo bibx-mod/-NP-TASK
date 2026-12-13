@@ -1,0 +1,984 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default-deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Core Primitives & Identity Helpers
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && 'email_verified' in request.auth.token
+        && request.auth.token.email_verified == true
+        && 'email' in request.auth.token
+        && request.auth.token.email is string;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-\\.@]+$');
+    }
+
+    function isValidDocId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSuperAdminEmail() {
+      return isVerifiedUser() && (
+        request.auth.token.email.lower() == 'bbajgn8@gmail.com' ||
+        request.auth.token.email.lower() == 'bbajgain8@gmail.com'
+      );
+    }
+
+    function isAdmin() {
+      return isSuperAdminEmail() || (
+        isVerifiedUser() && (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+          exists(/databases/$(database)/documents/adminInvites/$(request.auth.token.email.lower()))
+        )
+      );
+    }
+
+    function isNotBanned() {
+      return !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+        !('banned' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.banned == false;
+    }
+
+    function currentNepalDayIndex() {
+      return int((request.time.toMillis() + 20700000) / 86400000);
+    }
+
+    function isValidUrl(url) {
+      return url is string && url.size() >= 8 && url.size() <= 1000 && url.matches('^https?://.*');
+    }
+
+    function isValidOptionalUrl(url) {
+      return url is string && (url.size() == 0 || (url.size() >= 2 && url.size() <= 1000 && (url.matches('^https?://.*') || url.matches('^/.*'))));
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'role', 'coinBalance',
+          'lockedCoins', 'lifetimeCoins', 'referralCode', 'banned',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'photoURL', 'role', 'coinBalance',
+          'lockedCoins', 'lifetimeCoins', 'promoteBalanceRs', 'totalWithdrawnRs', 'referralCode',
+          'referredBy', 'referredByCode', 'referralEarningsCoins', 'referralCount',
+          'esewaNumber', 'esewaName', 'language', 'theme', 'banned', 'banReason',
+          'streakCount', 'lastCheckinDay', 'lastClaimedLinkId',
+          'lastWatchAdAtMs', 'watchAdsDayIndex', 'watchAdsTodayCount',
+          'lastTapDayIndex', 'tapClaimsTodayCount',
+          'termsAcceptedAt', 'deviceFingerprint',
+          'rejectedCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidDocId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 256
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && (!('photoURL' in data) || data.photoURL == null || isValidOptionalUrl(data.photoURL))
+        && data.role in ['user', 'admin']
+        && data.coinBalance is int && data.coinBalance >= 0
+        && data.lockedCoins is int && data.lockedCoins >= 0
+        && data.lifetimeCoins is int && data.lifetimeCoins >= 0
+        && (!('promoteBalanceRs' in data) || data.promoteBalanceRs == null || (data.promoteBalanceRs is number && data.promoteBalanceRs >= 0))
+        && (!('totalWithdrawnRs' in data) || data.totalWithdrawnRs == null || (data.totalWithdrawnRs is number && data.totalWithdrawnRs >= 0))
+        && data.referralCode is string && data.referralCode.size() >= 3 && data.referralCode.size() <= 32 && data.referralCode.matches('^[A-Za-z0-9_\\-]+$')
+        && (!('referredBy' in data) || data.referredBy == null || (data.referredBy is string && data.referredBy.size() <= 128))
+        && (!('referredByCode' in data) || data.referredByCode == null || (data.referredByCode is string && data.referredByCode.size() <= 32))
+        && (!('referralEarningsCoins' in data) || data.referralEarningsCoins == null || (data.referralEarningsCoins is int && data.referralEarningsCoins >= 0))
+        && (!('referralCount' in data) || data.referralCount == null || (data.referralCount is int && data.referralCount >= 0))
+        && (!('esewaNumber' in data) || data.esewaNumber == null || (data.esewaNumber is string && data.esewaNumber.size() <= 32))
+        && (!('esewaName' in data) || data.esewaName == null || (data.esewaName is string && data.esewaName.size() <= 120))
+        && (!('language' in data) || data.language == null || data.language in ['en', 'ne'])
+        && (!('theme' in data) || data.theme == null || data.theme in ['light', 'dark'])
+        && data.banned is bool
+        && (!('banReason' in data) || data.banReason == null || (data.banReason is string && data.banReason.size() <= 300))
+        && (!('streakCount' in data) || data.streakCount == null || (data.streakCount is int && data.streakCount >= 0))
+        && (!('lastCheckinDay' in data) || data.lastCheckinDay == null || (data.lastCheckinDay is int && data.lastCheckinDay >= 0))
+        && (!('lastClaimedLinkId' in data) || data.lastClaimedLinkId == null || (data.lastClaimedLinkId is string && data.lastClaimedLinkId.size() <= 128))
+        && (!('lastWatchAdAtMs' in data) || data.lastWatchAdAtMs == null || (data.lastWatchAdAtMs is int && data.lastWatchAdAtMs >= 0))
+        && (!('watchAdsDayIndex' in data) || data.watchAdsDayIndex == null || (data.watchAdsDayIndex is int && data.watchAdsDayIndex >= 0))
+        && (!('watchAdsTodayCount' in data) || data.watchAdsTodayCount == null || (data.watchAdsTodayCount is int && data.watchAdsTodayCount >= 0))
+        && (!('lastTapDayIndex' in data) || data.lastTapDayIndex == null || (data.lastTapDayIndex is int && data.lastTapDayIndex >= 0))
+        && (!('tapClaimsTodayCount' in data) || data.tapClaimsTodayCount == null || (data.tapClaimsTodayCount is int && data.tapClaimsTodayCount >= 0))
+        && (!('termsAcceptedAt' in data) || data.termsAcceptedAt == null || (data.termsAcceptedAt is string && data.termsAcceptedAt.size() <= 64))
+        && (!('deviceFingerprint' in data) || data.deviceFingerprint == null || (data.deviceFingerprint is string && data.deviceFingerprint.size() <= 128))
+        && (!('rejectedCount' in data) || data.rejectedCount == null || (data.rejectedCount is int && data.rejectedCount >= 0))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'maskedName', 'lifetimeCoins', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'maskedName', 'photoURL', 'lifetimeCoins', 'updatedAt'])
+        && isValidDocId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.maskedName is string && data.maskedName.size() >= 1 && data.maskedName.size() <= 120
+        && (!('photoURL' in data) || data.photoURL == null || isValidOptionalUrl(data.photoURL))
+        && data.lifetimeCoins is int && data.lifetimeCoins >= 0
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'addedBy', 'createdAt'])
+        && isValidDocId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 256
+        && data.role in ['super_admin', 'admin']
+        && (!('addedBy' in data) || (data.addedBy is string && data.addedBy.size() <= 256))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminInvite(data) {
+      return data.keys().hasAll(['email', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['email', 'addedBy', 'createdAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 256
+        && data.addedBy is string && data.addedBy.size() >= 3 && data.addedBy.size() <= 256
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTaskItem(data) {
+      return data.keys().hasAll([
+          'title', 'instructions', 'targetUrl', 'category', 'rewardCoins',
+          'completedCount', 'repeatable', 'priority', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'description', 'instructions', 'targetUrl', 'category',
+          'rewardCoins', 'iconUrl', 'maxCompletions', 'completedCount',
+          'repeatable', 'priority', 'status', 'expiresAt', 'createdBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && (!('description' in data) || (data.description is string && data.description.size() <= 2000))
+        && data.instructions is string && data.instructions.size() >= 2 && data.instructions.size() <= 2000
+        && isValidUrl(data.targetUrl)
+        && data.category in ['follow', 'like', 'subscribe', 'install', 'share', 'other']
+        && data.rewardCoins is int && data.rewardCoins >= 1 && data.rewardCoins <= 1000000
+        && (!('iconUrl' in data) || isValidOptionalUrl(data.iconUrl))
+        && (!('maxCompletions' in data) || (data.maxCompletions is int && data.maxCompletions >= 0))
+        && data.completedCount is int && data.completedCount >= 0
+        && data.repeatable is bool
+        && data.priority is int
+        && data.status in ['active', 'paused', 'expired']
+        && (!('expiresAt' in data) || (data.expiresAt is string && data.expiresAt.size() <= 64))
+        && (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserTask(data) {
+      return data.keys().hasAll([
+          'creatorId', 'creatorName', 'title', 'instructions', 'targetUrl',
+          'category', 'rewardCoins', 'maxCompletions', 'completedCount',
+          'escrowCoins', 'paymentMethod', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'creatorId', 'creatorName', 'title', 'instructions', 'targetUrl',
+          'category', 'rewardCoins', 'maxCompletions', 'completedCount',
+          'escrowCoins', 'platformFeeCoins', 'paymentMethod', 'paymentAmountRs',
+          'paymentId', 'packageId', 'durationHours', 'expiresAt', 'expiresAtMs',
+          'status', 'rejectionReason', 'createdAt', 'updatedAt'
+        ])
+        && isValidDocId(data.creatorId)
+        && data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 120
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.instructions is string && data.instructions.size() >= 2 && data.instructions.size() <= 2000
+        && isValidUrl(data.targetUrl)
+        && data.category in ['follow', 'like', 'subscribe', 'install', 'share', 'other']
+        && data.rewardCoins is int && data.rewardCoins >= 1 && data.rewardCoins <= 1000000
+        && data.maxCompletions is int && data.maxCompletions >= 1 && data.maxCompletions <= 100000
+        && data.completedCount is int && data.completedCount >= 0 && data.completedCount <= data.maxCompletions
+        && data.escrowCoins is int && data.escrowCoins >= 0
+        && (!('platformFeeCoins' in data) || (data.platformFeeCoins is int && data.platformFeeCoins >= 0))
+        && data.paymentMethod in ['coins', 'esewa', 'khalti', 'promote_wallet']
+        && (!('paymentAmountRs' in data) || (data.paymentAmountRs is number && data.paymentAmountRs >= 0))
+        && (!('paymentId' in data) || (data.paymentId is string && data.paymentId.size() <= 128))
+        && (!('packageId' in data) || (data.packageId is string && data.packageId.size() <= 64))
+        && (!('durationHours' in data) || (data.durationHours is int && data.durationHours >= 1 && data.durationHours <= 720))
+        && (!('expiresAt' in data) || (data.expiresAt is string && data.expiresAt.size() <= 64))
+        && (!('expiresAtMs' in data) || (data.expiresAtMs is int && data.expiresAtMs >= 0))
+        && data.status in ['pending', 'active', 'paused', 'completed', 'rejected', 'cancelled']
+        && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubmission(data) {
+      return data.keys().hasAll([
+          'taskId', 'taskSource', 'taskTitle', 'rewardCoins', 'userId',
+          'userName', 'userEmail', 'screenshotUrl', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'taskId', 'taskSource', 'taskTitle', 'rewardCoins', 'userId',
+          'userName', 'userEmail', 'screenshotUrl', 'thumbUrl', 'deleteUrl',
+          'note', 'status', 'rejectionReason', 'reviewedBy', 'reviewedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidDocId(data.taskId)
+        && data.taskSource in ['system', 'admin', 'user']
+        && data.taskTitle is string && data.taskTitle.size() >= 1 && data.taskTitle.size() <= 180
+        && data.rewardCoins is int && data.rewardCoins >= 1
+        && isValidDocId(data.userId)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120
+        && data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 256
+        && isValidUrl(data.screenshotUrl)
+        && (!('thumbUrl' in data) || isValidOptionalUrl(data.thumbUrl))
+        && (!('deleteUrl' in data) || isValidOptionalUrl(data.deleteUrl))
+        && (!('note' in data) || (data.note is string && data.note.size() <= 500))
+        && data.status in ['pending', 'approved', 'rejected']
+        && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 500))
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 256))
+        && (!('reviewedAt' in data) || (data.reviewedAt is timestamp || data.reviewedAt is string))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentProof(data) {
+      return data.keys().hasAll([
+          'userId', 'userName', 'userEmail', 'amountRs', 'transactionId',
+          'screenshotUrl', 'purpose', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'userName', 'userEmail', 'paymentMethod', 'amountRs', 'transactionId',
+          'screenshotUrl', 'thumbUrl', 'deleteUrl', 'purpose', 'userTaskId',
+          'note', 'status', 'rejectionReason', 'reviewedBy', 'reviewedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidDocId(data.userId)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120
+        && data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 256
+        && (!('paymentMethod' in data) || data.paymentMethod == null || data.paymentMethod in ['esewa', 'khalti'])
+        && data.amountRs is number && data.amountRs >= 1 && data.amountRs <= 1000000
+        && data.transactionId is string && data.transactionId.size() >= 2 && data.transactionId.size() <= 120
+        && isValidUrl(data.screenshotUrl)
+        && (!('thumbUrl' in data) || data.thumbUrl == null || isValidOptionalUrl(data.thumbUrl))
+        && (!('deleteUrl' in data) || data.deleteUrl == null || isValidOptionalUrl(data.deleteUrl))
+        && data.purpose in ['user_task', 'wallet_topup', 'promote_topup']
+        && (!('userTaskId' in data) || data.userTaskId == null || (data.userTaskId is string && data.userTaskId.size() <= 128))
+        && (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 500))
+        && data.status in ['pending', 'approved', 'rejected']
+        && (!('rejectionReason' in data) || data.rejectionReason == null || (data.rejectionReason is string && data.rejectionReason.size() <= 500))
+        && (!('reviewedBy' in data) || data.reviewedBy == null || (data.reviewedBy is string && data.reviewedBy.size() <= 256))
+        && (!('reviewedAt' in data) || data.reviewedAt == null || (data.reviewedAt is timestamp || data.reviewedAt is string))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWithdrawalRequest(data) {
+      return data.keys().hasAll([
+          'userId', 'userName', 'userEmail', 'esewaNumber', 'esewaName',
+          'amountCoins', 'amountRs', 'feeCoins', 'netRs', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'userName', 'userEmail', 'payoutMethod', 'esewaNumber', 'esewaName',
+          'amountCoins', 'amountRs', 'feeCoins', 'netRs', 'status',
+          'esewaRefId', 'rejectionReason', 'reviewedBy', 'reviewedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidDocId(data.userId)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120
+        && data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 256
+        && (!('payoutMethod' in data) || data.payoutMethod in ['esewa', 'khalti'])
+        && data.esewaNumber is string && data.esewaNumber.size() >= 7 && data.esewaNumber.size() <= 32
+        && data.esewaName is string && data.esewaName.size() >= 2 && data.esewaName.size() <= 120
+        && data.amountCoins is int && data.amountCoins >= 100
+        && data.amountRs is number && data.amountRs >= 1
+        && data.feeCoins is int && data.feeCoins >= 0
+        && data.netRs is number && data.netRs >= 0
+        && data.status in ['pending', 'approved', 'rejected']
+        && (!('esewaRefId' in data) || (data.esewaRefId is string && data.esewaRefId.size() <= 120))
+        && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 500))
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 256))
+        && (!('reviewedAt' in data) || (data.reviewedAt is timestamp || data.reviewedAt is string))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLedgerEntry(data) {
+      return data.keys().hasAll(['userId', 'type', 'amountCoins', 'balanceAfter', 'note', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'type', 'amountCoins', 'balanceAfter', 'refId', 'note', 'createdAt'])
+        && isValidDocId(data.userId)
+        && data.type in [
+          'task_reward', 'checkin', 'referral_bonus', 'withdrawal_lock',
+          'withdrawal_approved', 'withdrawal_refund', 'task_escrow',
+          'task_refund', 'topup_credit', 'admin_adjustment',
+          'promote_topup', 'promote_spend', 'promote_refund', 'promote_adjustment',
+          'shortlink_reward', 'ad_reward', 'tap_reward', 'leaderboard_reward'
+        ]
+        && data.amountCoins is int
+        && data.balanceAfter is number && data.balanceAfter >= 0
+        && (!('refId' in data) || (data.refId is string && data.refId.size() <= 128))
+        && data.note is string && data.note.size() >= 1 && data.note.size() <= 300
+        && data.createdAt is timestamp;
+    }
+
+    function isValidShortLinkItem(data) {
+      return data.keys().hasAll(['title', 'shortUrl', 'rewardCoins', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'description', 'shortUrl', 'rewardCoins', 'active', 'claimCount', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && (!('description' in data) || data.description == null || (data.description is string && data.description.size() <= 600))
+        && isValidUrl(data.shortUrl)
+        && data.rewardCoins is number && data.rewardCoins >= 1 && data.rewardCoins <= 1000000
+        && data.active is bool
+        && (!('claimCount' in data) || data.claimCount == null || (data.claimCount is number && data.claimCount >= 0))
+        && (!('createdBy' in data) || data.createdBy == null || (data.createdBy is string && data.createdBy.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShortLinkSecret(data) {
+      return data.keys().hasAll(['linkId', 'secretKey', 'rewardCoins', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['linkId', 'secretKey', 'rewardCoins', 'createdAt', 'updatedAt'])
+        && isValidDocId(data.linkId)
+        && data.secretKey is string && data.secretKey.size() >= 3 && data.secretKey.size() <= 64
+        && data.rewardCoins is number && data.rewardCoins >= 1 && data.rewardCoins <= 1000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLinkClaim(data) {
+      return data.keys().hasAll(['linkId', 'linkTitle', 'userId', 'submittedKey', 'rewardCoins', 'credited', 'claimedAt'])
+        && data.keys().hasOnly(['linkId', 'linkTitle', 'userId', 'submittedKey', 'rewardCoins', 'credited', 'claimedAt'])
+        && isValidDocId(data.linkId)
+        && data.linkTitle is string && data.linkTitle.size() >= 1 && data.linkTitle.size() <= 160
+        && isValidDocId(data.userId)
+        && data.submittedKey is string && data.submittedKey.size() >= 3 && data.submittedKey.size() <= 64
+        && data.rewardCoins is number && data.rewardCoins >= 1 && data.rewardCoins <= 1000000
+        && data.credited is bool
+        && data.claimedAt is timestamp;
+    }
+
+    function isValidReferralRecord(data) {
+      return data.keys().hasAll([
+          'referrerId', 'referredUserId', 'referredUserName',
+          'referralCode', 'totalCommissionCoins', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'referrerId', 'referredUserId', 'referredUserName',
+          'referralCode', 'totalCommissionCoins', 'createdAt', 'updatedAt'
+        ])
+        && isValidDocId(data.referrerId)
+        && isValidDocId(data.referredUserId)
+        && data.referrerId != data.referredUserId
+        && data.referredUserName is string && data.referredUserName.size() >= 1 && data.referredUserName.size() <= 120
+        && data.referralCode is string && data.referralCode.size() >= 4 && data.referralCode.size() <= 24
+        && data.totalCommissionCoins is int && data.totalCommissionCoins >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCheckinClaim(data) {
+      return data.keys().hasAll(['userId', 'nepalDayIndex', 'nepalDate', 'streakDay', 'rewardCoins', 'claimedAt'])
+        && data.keys().hasOnly(['userId', 'nepalDayIndex', 'nepalDate', 'streakDay', 'rewardCoins', 'claimedAt'])
+        && isValidDocId(data.userId)
+        && data.nepalDayIndex is int && data.nepalDayIndex == currentNepalDayIndex()
+        && data.nepalDate is string && data.nepalDate.size() >= 8 && data.nepalDate.size() <= 16
+        && data.streakDay is int && data.streakDay >= 1 && data.streakDay <= 36500
+        && data.rewardCoins is int && data.rewardCoins >= 1 && data.rewardCoins <= 50000
+        && data.claimedAt is timestamp;
+    }
+
+    function isValidAdItem(data) {
+      return data.keys().hasAll(['type', 'title', 'active', 'impressions', 'clicks', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['type', 'title', 'description', 'mediaUrl', 'ctaUrl', 'placement', 'durationSec', 'active', 'impressions', 'clicks', 'createdAt', 'updatedAt'])
+        && data.type in ['video', 'link']
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && (!('description' in data) || (data.description is string && data.description.size() <= 600))
+        && (!('mediaUrl' in data) || isValidOptionalUrl(data.mediaUrl))
+        && (!('ctaUrl' in data) || isValidOptionalUrl(data.ctaUrl))
+        && (!('placement' in data) || data.placement in ['all', 'profile', 'checkin', 'watch'])
+        && (!('durationSec' in data) || (data.durationSec is int && data.durationSec >= 5 && data.durationSec <= 300))
+        && data.active is bool
+        && data.impressions is int && data.impressions >= 0
+        && data.clicks is int && data.clicks >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupportConversation(data) {
+      return data.keys().hasAll(['userId', 'userName', 'userEmail', 'lastMessage', 'lastSenderRole', 'unreadByAdmin', 'unreadByUser', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'userName', 'userEmail', 'userPhoto', 'lastMessage', 'lastSenderRole', 'unreadByAdmin', 'unreadByUser', 'createdAt', 'updatedAt'])
+        && isValidDocId(data.userId)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120
+        && data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 256
+        && (!('userPhoto' in data) || data.userPhoto == null || isValidOptionalUrl(data.userPhoto))
+        && data.lastMessage is string && data.lastMessage.size() >= 1 && data.lastMessage.size() <= 1000
+        && data.lastSenderRole in ['user', 'admin']
+        && data.unreadByAdmin is int && data.unreadByAdmin >= 0
+        && data.unreadByUser is int && data.unreadByUser >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupportMessage(data) {
+      return data.keys().hasAll(['conversationId', 'senderId', 'senderName', 'senderRole', 'text', 'createdAt'])
+        && data.keys().hasOnly(['conversationId', 'senderId', 'senderName', 'senderRole', 'text', 'createdAt'])
+        && isValidDocId(data.conversationId)
+        && isValidDocId(data.senderId)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120
+        && data.senderRole in ['user', 'admin']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 1000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'title', 'message', 'type', 'read', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'title', 'message', 'type', 'read', 'createdAt'])
+        && isValidDocId(data.userId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 600
+        && data.type in ['task', 'withdrawal', 'referral', 'payment', 'system']
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['adminId', 'adminEmail', 'action', 'targetType', 'targetId', 'createdAt'])
+        && data.keys().hasOnly(['adminId', 'adminEmail', 'action', 'targetType', 'targetId', 'details', 'createdAt'])
+        && isValidDocId(data.adminId)
+        && data.adminEmail is string && data.adminEmail.size() >= 3 && data.adminEmail.size() <= 256
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 120
+        && data.targetType is string && data.targetType.size() >= 2 && data.targetType.size() <= 64
+        && isValidDocId(data.targetId)
+        && (!('details' in data) || (data.details is string && data.details.size() <= 800))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReferralCodeLookup(data) {
+      return data.keys().hasAll(['code', 'ownerUid', 'ownerName', 'createdAt'])
+        && data.keys().hasOnly(['code', 'ownerUid', 'ownerName', 'createdAt'])
+        && data.code is string && data.code.size() >= 4 && data.code.size() <= 24 && data.code.matches('^[A-Z0-9]+$')
+        && isValidDocId(data.ownerUid)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120
+        && data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    match /test/connection {
+      allow get: if true;
+    }
+
+    match /clockSync/{userId} {
+      allow get: if isValidDocId(userId) && isSignedIn() && request.auth.uid == userId;
+      allow create, update: if isValidDocId(userId)
+        && isVerifiedUser()
+        && request.auth.uid == userId
+        && incoming().keys().hasAll(['ts'])
+        && incoming().keys().hasOnly(['ts'])
+        && incoming().ts == request.time;
+      allow delete: if false;
+    }
+
+    match /referralCodes/{code} {
+      allow get: if isValidDocId(code) && isSignedIn();
+      allow list: if false;
+      allow create: if isValidDocId(code)
+        && isVerifiedUser()
+        && isValidReferralCodeLookup(incoming())
+        && incoming().code == code
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidDocId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+
+      allow create: if isValidDocId(userId)
+        && isVerifiedUser()
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email.lower() == request.auth.token.email.lower()
+        && incoming().coinBalance == 0
+        && incoming().lockedCoins == 0
+        && incoming().lifetimeCoins == 0
+        && (!('promoteBalanceRs' in incoming()) || incoming().promoteBalanceRs == 0)
+        && incoming().banned == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role == 'user' || (incoming().role == 'admin' && isAdmin()));
+
+      allow update: if isValidDocId(userId) && isVerifiedUser() && (
+        (
+          isAdmin()
+          && incoming().updatedAt == request.time
+          && (!('coinBalance' in incoming()) || (incoming().coinBalance is number && incoming().coinBalance >= 0))
+          && (!('lockedCoins' in incoming()) || (incoming().lockedCoins is number && incoming().lockedCoins >= 0))
+          && (!('lifetimeCoins' in incoming()) || (incoming().lifetimeCoins is number && incoming().lifetimeCoins >= 0))
+          && (!('promoteBalanceRs' in incoming()) || incoming().promoteBalanceRs == null || (incoming().promoteBalanceRs is number && incoming().promoteBalanceRs >= 0))
+        )
+        ||
+        (
+          isValidUserProfile(incoming())
+          && request.auth.uid == userId
+          && existing().banned == false
+          && incoming().uid == existing().uid
+          && incoming().role == existing().role
+          && incoming().banned == existing().banned
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            !('promoteBalanceRs' in incoming())
+            || incoming().promoteBalanceRs == null
+            || (!('promoteBalanceRs' in existing()) && incoming().promoteBalanceRs == 0)
+            || ('promoteBalanceRs' in existing() && existing().promoteBalanceRs is number && incoming().promoteBalanceRs <= existing().promoteBalanceRs)
+          )
+        )
+      );
+
+      allow delete: if false;
+    }
+
+    match /leaderboard/{userId} {
+      allow get: if isValidDocId(userId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidDocId(userId)
+        && isVerifiedUser()
+        && isValidLeaderboardEntry(incoming())
+        && incoming().uid == userId
+        && incoming().updatedAt == request.time
+        && (
+          (
+            request.auth.uid == userId
+            && (
+              incoming().lifetimeCoins == 0
+              || (exists(/databases/$(database)/documents/users/$(userId)) && incoming().lifetimeCoins == get(/databases/$(database)/documents/users/$(userId)).data.lifetimeCoins)
+            )
+          )
+          || isAdmin()
+        );
+      allow update: if isValidDocId(userId)
+        && isVerifiedUser()
+        && isValidLeaderboardEntry(incoming())
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && (
+          (
+            request.auth.uid == userId
+            && (
+              (incoming().lifetimeCoins == existing().lifetimeCoins && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'maskedName', 'photoURL', 'updatedAt']))
+              || (exists(/databases/$(database)/documents/users/$(userId)) && incoming().lifetimeCoins == get(/databases/$(database)/documents/users/$(userId)).data.lifetimeCoins && incoming().lifetimeCoins >= existing().lifetimeCoins && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'maskedName', 'photoURL', 'lifetimeCoins', 'updatedAt']))
+            )
+          )
+          || isAdmin()
+        );
+      allow delete: if false;
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isValidDocId(adminUid) && isSignedIn() && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidDocId(adminUid)
+        && isVerifiedUser()
+        && isValidAdminRecord(incoming())
+        && incoming().uid == adminUid
+        && incoming().createdAt == request.time
+        && (
+          isSuperAdminEmail()
+          || (
+            request.auth.uid == adminUid
+            && incoming().role == 'admin'
+            && exists(/databases/$(database)/documents/adminInvites/$(request.auth.token.email.lower()))
+          )
+        );
+      allow update: if false;
+      allow delete: if isValidDocId(adminUid)
+        && isSuperAdminEmail()
+        && existing().role != 'super_admin';
+    }
+
+    match /adminInvites/{emailId} {
+      allow get: if isValidId(emailId) && isVerifiedUser() && (request.auth.token.email.lower() == emailId.lower() || isSuperAdminEmail());
+      allow list: if isSuperAdminEmail();
+      allow create, update: if isValidId(emailId)
+        && isSuperAdminEmail()
+        && isValidAdminInvite(incoming())
+        && incoming().email == emailId
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(emailId) && isSuperAdminEmail();
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidDocId(settingId) && (
+        settingId in ['app', 'texts', 'economy', 'payment', 'checkin'] || isSignedIn()
+      );
+      allow list: if isSignedIn();
+      allow create, update: if isValidDocId(settingId)
+        && isAdmin()
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /tasks/{taskId} {
+      allow get: if isValidDocId(taskId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidDocId(taskId)
+        && isAdmin()
+        && isValidTaskItem(incoming())
+        && (taskId != 'system_tiktok_follow' || (incoming().rewardCoins == 50 && incoming().status == 'active'))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidDocId(taskId)
+        && isAdmin()
+        && isValidTaskItem(incoming())
+        && (taskId != 'system_tiktok_follow' || (incoming().rewardCoins == 50 && incoming().status == 'active'))
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidDocId(taskId)
+        && isAdmin()
+        && taskId != 'system_tiktok_follow';
+    }
+
+    match /userTasks/{taskId} {
+      allow get: if isValidDocId(taskId) && isSignedIn() && (
+        existing().status == 'active' || existing().creatorId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.status == 'active' || resource.data.creatorId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidDocId(taskId)
+        && isVerifiedUser()
+        && isNotBanned()
+        && isValidUserTask(incoming())
+        && incoming().creatorId == request.auth.uid
+        && incoming().status in ['pending', 'active']
+        && (incoming().status == 'pending' || (incoming().status == 'active' && incoming().paymentMethod == 'promote_wallet'))
+        && incoming().completedCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidDocId(taskId)
+        && isVerifiedUser()
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().status in ['pending', 'active', 'paused', 'completed', 'rejected', 'cancelled']
+          )
+          || (
+            isValidUserTask(incoming())
+            && request.auth.uid == existing().creatorId
+            && incoming().creatorId == existing().creatorId
+            && incoming().createdAt == existing().createdAt
+            && existing().status in ['active', 'paused']
+            && incoming().status in ['active', 'paused', 'cancelled']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidDocId(taskId) && (
+        isAdmin()
+        || (
+          isVerifiedUser()
+          && existing().creatorId == request.auth.uid
+          && ('expiresAtMs' in existing())
+          && existing().expiresAtMs > 0
+          && existing().expiresAtMs <= request.time.toMillis()
+        )
+      );
+    }
+
+    match /submissions/{submissionId} {
+      allow get: if isValidDocId(submissionId) && isSignedIn() && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidDocId(submissionId)
+        && isVerifiedUser()
+        && isNotBanned()
+        && isValidSubmission(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidDocId(submissionId)
+        && isAdmin()
+        && isValidSubmission(incoming())
+        && existing().status == 'pending'
+        && incoming().userId == existing().userId
+        && incoming().taskId == existing().taskId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isValidDocId(paymentId) && isSignedIn() && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidDocId(paymentId)
+        && isVerifiedUser()
+        && isNotBanned()
+        && isValidPaymentProof(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidDocId(paymentId)
+        && isAdmin()
+        && existing().status == 'pending'
+        && incoming().status in ['approved', 'rejected']
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'rejectionReason', 'reviewedBy', 'reviewedAt', 'updatedAt'
+        ])
+        && (!('reviewedBy' in incoming()) || incoming().reviewedBy == null || (incoming().reviewedBy is string && incoming().reviewedBy.size() <= 256))
+        && (!('rejectionReason' in incoming()) || incoming().rejectionReason == null || (incoming().rejectionReason is string && incoming().rejectionReason.size() <= 500));
+      allow delete: if false;
+    }
+
+    match /withdrawals/{withdrawalId} {
+      allow get: if isValidDocId(withdrawalId) && isSignedIn() && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidDocId(withdrawalId)
+        && isVerifiedUser()
+        && isNotBanned()
+        && isValidWithdrawalRequest(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidDocId(withdrawalId)
+        && isAdmin()
+        && isValidWithdrawalRequest(incoming())
+        && existing().status == 'pending'
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /ledger/{ledgerId} {
+      allow get: if isValidDocId(ledgerId) && isSignedIn() && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidDocId(ledgerId)
+        && isValidLedgerEntry(incoming())
+        && incoming().createdAt == request.time
+        && (
+          isAdmin()
+          || (
+            isVerifiedUser()
+            && isNotBanned()
+            && incoming().userId == request.auth.uid
+          )
+        );
+      allow update, delete: if false;
+    }
+
+    match /referrals/{referralId} {
+      allow get: if isValidDocId(referralId) && isSignedIn() && (
+        existing().referrerId == request.auth.uid || existing().referredUserId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.referrerId == request.auth.uid || resource.data.referredUserId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidDocId(referralId)
+        && isVerifiedUser()
+        && isValidReferralRecord(incoming())
+        && incoming().referredUserId == request.auth.uid
+        && incoming().totalCommissionCoins == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidDocId(referralId)
+        && isAdmin()
+        && isValidReferralRecord(incoming())
+        && incoming().referrerId == existing().referrerId
+        && incoming().referredUserId == existing().referredUserId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /checkins/{checkinId} {
+      allow get: if isValidDocId(checkinId) && isSignedIn() && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidDocId(checkinId)
+        && isVerifiedUser()
+        && isNotBanned()
+        && isValidCheckinClaim(incoming())
+        && incoming().userId == request.auth.uid
+        && checkinId == (request.auth.uid + '_' + string(currentNepalDayIndex()))
+        && incoming().claimedAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /ads/{adId} {
+      allow get: if isValidDocId(adId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidDocId(adId)
+        && isAdmin()
+        && isValidAdItem(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidDocId(adId)
+        && isVerifiedUser()
+        && isValidAdItem(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['impressions', 'clicks', 'updatedAt'])
+            && incoming().impressions >= existing().impressions
+            && incoming().clicks >= existing().clicks
+            && (incoming().impressions - existing().impressions) <= 1
+            && (incoming().clicks - existing().clicks) <= 1
+          )
+        );
+      allow delete: if isValidDocId(adId) && isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidDocId(notificationId) && isSignedIn() && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidDocId(notificationId)
+        && isAdmin()
+        && isValidNotification(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidDocId(notificationId)
+        && isVerifiedUser()
+        && isValidNotification(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().title == existing().title
+        && incoming().message == existing().message
+        && incoming().type == existing().type
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isValidDocId(notificationId) && (
+        isAdmin() || (isSignedIn() && existing().userId == request.auth.uid)
+      );
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isValidDocId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidDocId(logId)
+        && isAdmin()
+        && isValidAuditLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /shortLinks/{linkId} {
+      allow get, list: if isSignedIn();
+      allow create: if isValidDocId(linkId)
+        && isAdmin()
+        && isValidShortLinkItem(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidDocId(linkId)
+        && isAdmin()
+        && isValidShortLinkItem(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidDocId(linkId) && isAdmin();
+    }
+
+    match /shortLinkSecrets/{linkId} {
+      allow get: if isSignedIn();
+      allow list: if isAdmin();
+      allow create: if isValidDocId(linkId)
+        && isAdmin()
+        && isValidShortLinkSecret(incoming())
+        && incoming().linkId == linkId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidDocId(linkId)
+        && isAdmin()
+        && isValidShortLinkSecret(incoming())
+        && incoming().linkId == linkId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidDocId(linkId) && isAdmin();
+    }
+
+    match /linkClaims/{claimId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isSignedIn() && isNotBanned();
+      allow delete: if isAdmin();
+    }
+
+    match /conversations/{userId} {
+      allow get: if isValidDocId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidDocId(userId)
+        && isVerifiedUser()
+        && (request.auth.uid == userId || isAdmin())
+        && isValidSupportConversation(incoming())
+        && incoming().userId == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidDocId(userId)
+        && isVerifiedUser()
+        && (request.auth.uid == userId || isAdmin())
+        && isValidSupportConversation(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin();
+
+      match /messages/{msgId} {
+        allow get, list: if isValidDocId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
+        allow create: if isValidDocId(userId)
+          && isValidDocId(msgId)
+          && isVerifiedUser()
+          && (request.auth.uid == userId || isAdmin())
+          && isValidSupportMessage(incoming())
+          && incoming().conversationId == userId
+          && incoming().senderId == request.auth.uid
+          && (
+            (incoming().senderRole == 'user' && request.auth.uid == userId)
+            || (incoming().senderRole == 'admin' && isAdmin())
+          )
+          && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+  }
+}

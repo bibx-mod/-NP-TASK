@@ -1,0 +1,8 @@
+{
+  "name": "Np Task",
+  "description": "Np Task — Nepal's installable task-earning PWA. Complete verified tasks, earn coins, build daily streaks, promote tasks, and withdraw real NPR directly to eSewa.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

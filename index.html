@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Np Task – Complete Tasks, Earn Coins &amp; Withdraw to eSewa</title>
+    <meta
+      name="description"
+      content="Np Task is Nepal's installable task-earning app. Complete verified tasks, maintain daily streaks, promote links, and withdraw real NPR directly to eSewa."
+    />
+    <meta name="theme-color" content="#003893" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Np Task" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261212" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=20261212" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png?v=20261212" />
+
+    <!-- OpenGraph & Twitter Cards -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Np Task" />
+    <meta property="og:title" content="Np Task – Complete Tasks, Earn Coins &amp; Withdraw to eSewa" />
+    <meta
+      property="og:description"
+      content="Complete verified tasks, build daily streaks, promote links, and cash out NPR directly to eSewa."
+    />
+    <meta property="og:image" content="/og-image.jpg?v=20261212" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Np Task – Complete Tasks, Earn Coins &amp; Withdraw to eSewa" />
+    <meta
+      name="twitter:description"
+      content="Complete verified tasks, build daily streaks, and cash out NPR directly to eSewa."
+    />
+    <meta name="twitter:image" content="/og-image.jpg?v=20261212" />
+
+    <!-- Typography: Plus Jakarta Sans + Noto Sans Devanagari (400-800) + JetBrains Mono (switchable live by Admin) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      id="nptask-dynamic-font"
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <script>
+      // Capture Chrome's install prompt as early as possible (before React Splash/Auth mounts)
+      window.__nptaskDeferredPrompt = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__nptaskDeferredPrompt = e;
+        window.dispatchEvent(new CustomEvent('nptask:pwa-prompt-ready'));
+      });
+      window.addEventListener('appinstalled', function () {
+        window.__nptaskDeferredPrompt = null;
+        window.dispatchEvent(new CustomEvent('nptask:pwa-installed'));
+      });
+    </script>
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Np Task",
+        "applicationCategory": "FinanceApplication",
+        "operatingSystem": "All",
+        "description": "Nepal task-earning progressive web application with eSewa withdrawals, daily streaks, and promoted task packages.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "NPR"
+        }
+      }
+    </script>
+  </head>
+  <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-[#DC143C]/20 selection:text-[#DC143C]">
+    <div id="root"></div>
+    <script>
+      (function (l) {
+        if (!l.search) return;
+        var params = new URLSearchParams(l.search);
+        var p = params.get('p');
+        if (p) {
+          var q = params.get('q');
+          var restored = p + (q ? '?' + q : '') + l.hash;
+          window.history.replaceState(null, '', restored);
+        }
+      })(window.location);
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

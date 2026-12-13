@@ -1,0 +1,509 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account, wallet balances, referral metadata, and preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 256 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "coinBalance": { "type": "integer" },
+        "lockedCoins": { "type": "integer" },
+        "lifetimeCoins": { "type": "integer" },
+        "promoteBalanceRs": { "type": "number" },
+        "totalWithdrawnRs": { "type": "number" },
+        "referralCode": { "type": "string", "minLength": 4, "maxLength": 24, "pattern": "^[A-Z0-9]+$" },
+        "referredBy": { "type": "string", "maxLength": 128 },
+        "referredByCode": { "type": "string", "maxLength": 24 },
+        "referralEarningsCoins": { "type": "integer" },
+        "referralCount": { "type": "integer" },
+        "esewaNumber": { "type": "string", "maxLength": 32 },
+        "esewaName": { "type": "string", "maxLength": 120 },
+        "language": { "type": "string", "enum": ["en", "ne"] },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "banned": { "type": "boolean" },
+        "banReason": { "type": "string", "maxLength": 300 },
+        "streakCount": { "type": "integer" },
+        "lastCheckinDay": { "type": "integer" },
+        "lastClaimedLinkId": { "type": "string", "maxLength": 128 },
+        "lastWatchAdAtMs": { "type": "integer" },
+        "watchAdsDayIndex": { "type": "integer" },
+        "watchAdsTodayCount": { "type": "integer" },
+        "lastTapDayIndex": { "type": "integer" },
+        "tapClaimsTodayCount": { "type": "integer" },
+        "termsAcceptedAt": { "type": "string", "maxLength": 64 },
+        "deviceFingerprint": { "type": "string", "maxLength": 128 },
+        "rejectedCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "coinBalance", "lockedCoins", "lifetimeCoins", "referralCode", "banned", "createdAt", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public-safe leaderboard projection without PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "maskedName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "lifetimeCoins": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "maskedName", "lifetimeCoins", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-trusted admin membership document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 256 },
+        "role": { "type": "string", "enum": ["super_admin", "admin"] },
+        "addedBy": { "type": "string", "maxLength": 256 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "AdminInvite": {
+      "title": "AdminInvite",
+      "description": "Email-keyed admin grant created by super admin.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 256 },
+        "addedBy": { "type": "string", "maxLength": 256 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "addedBy", "createdAt"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Editable platform configuration document (app, economy, payment, integrations, texts, checkin).",
+      "type": "object",
+      "properties": {
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 256 }
+      },
+      "required": ["updatedAt"]
+    },
+    "TaskItem": {
+      "title": "TaskItem",
+      "description": "Admin-created task available for users to complete.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "instructions": { "type": "string", "minLength": 2, "maxLength": 2000 },
+        "targetUrl": { "type": "string", "minLength": 8, "maxLength": 1000 },
+        "category": { "type": "string", "enum": ["follow", "like", "subscribe", "install", "share", "other"] },
+        "rewardCoins": { "type": "integer" },
+        "iconUrl": { "type": "string", "maxLength": 1000 },
+        "maxCompletions": { "type": "integer" },
+        "completedCount": { "type": "integer" },
+        "repeatable": { "type": "boolean" },
+        "priority": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "paused", "expired"] },
+        "expiresAt": { "type": "string", "maxLength": 64 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "instructions", "targetUrl", "category", "rewardCoins", "completedCount", "repeatable", "priority", "status", "createdAt", "updatedAt"]
+    },
+    "UserTask": {
+      "title": "UserTask",
+      "description": "User-created promotional task with escrow and admin approval gate.",
+      "type": "object",
+      "properties": {
+        "creatorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "instructions": { "type": "string", "minLength": 2, "maxLength": 2000 },
+        "targetUrl": { "type": "string", "minLength": 8, "maxLength": 1000 },
+        "category": { "type": "string", "enum": ["follow", "like", "subscribe", "install", "share", "other"] },
+        "rewardCoins": { "type": "integer" },
+        "maxCompletions": { "type": "integer" },
+        "completedCount": { "type": "integer" },
+        "escrowCoins": { "type": "integer" },
+        "platformFeeCoins": { "type": "integer" },
+        "paymentMethod": { "type": "string", "enum": ["coins", "esewa", "khalti", "promote_wallet"] },
+        "paymentAmountRs": { "type": "number" },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "packageId": { "type": "string", "maxLength": 64 },
+        "durationHours": { "type": "integer" },
+        "expiresAt": { "type": "string", "maxLength": 64 },
+        "expiresAtMs": { "type": "integer" },
+        "status": { "type": "string", "enum": ["pending", "active", "paused", "completed", "rejected", "cancelled"] },
+        "rejectionReason": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["creatorId", "creatorName", "title", "instructions", "targetUrl", "category", "rewardCoins", "maxCompletions", "completedCount", "escrowCoins", "paymentMethod", "status", "createdAt", "updatedAt"]
+    },
+    "TaskSubmission": {
+      "title": "TaskSubmission",
+      "description": "User screenshot proof submission for a task.",
+      "type": "object",
+      "properties": {
+        "taskId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "taskSource": { "type": "string", "enum": ["system", "admin", "user"] },
+        "taskTitle": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "rewardCoins": { "type": "integer" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "userEmail": { "type": "string", "minLength": 3, "maxLength": 256 },
+        "screenshotUrl": { "type": "string", "minLength": 8, "maxLength": 1000 },
+        "thumbUrl": { "type": "string", "maxLength": 1000 },
+        "deleteUrl": { "type": "string", "maxLength": 1000 },
+        "note": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "rejectionReason": { "type": "string", "maxLength": 500 },
+        "reviewedBy": { "type": "string", "maxLength": 256 },
+        "reviewedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["taskId", "taskSource", "taskTitle", "rewardCoins", "userId", "userName", "userEmail", "screenshotUrl", "status", "createdAt", "updatedAt"]
+    },
+    "PaymentProof": {
+      "title": "PaymentProof",
+      "description": "Manual eSewa payment proof uploaded via ImgBB.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "userEmail": { "type": "string", "minLength": 3, "maxLength": 256 },
+        "paymentMethod": { "type": "string", "enum": ["esewa", "khalti"] },
+        "amountRs": { "type": "number" },
+        "transactionId": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "screenshotUrl": { "type": "string", "minLength": 8, "maxLength": 1000 },
+        "thumbUrl": { "type": "string", "maxLength": 1000 },
+        "deleteUrl": { "type": "string", "maxLength": 1000 },
+        "purpose": { "type": "string", "enum": ["user_task", "wallet_topup", "promote_topup"] },
+        "userTaskId": { "type": "string", "maxLength": 128 },
+        "note": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "rejectionReason": { "type": "string", "maxLength": 500 },
+        "reviewedBy": { "type": "string", "maxLength": 256 },
+        "reviewedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "userEmail", "amountRs", "transactionId", "screenshotUrl", "purpose", "status", "createdAt", "updatedAt"]
+    },
+    "WithdrawalRequest": {
+      "title": "WithdrawalRequest",
+      "description": "User eSewa or Khalti withdrawal request with locked coins.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "userEmail": { "type": "string", "minLength": 3, "maxLength": 256 },
+        "payoutMethod": { "type": "string", "enum": ["esewa", "khalti"] },
+        "esewaNumber": { "type": "string", "minLength": 7, "maxLength": 32 },
+        "esewaName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "amountCoins": { "type": "integer" },
+        "amountRs": { "type": "number" },
+        "feeCoins": { "type": "integer" },
+        "netRs": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "esewaRefId": { "type": "string", "maxLength": 120 },
+        "rejectionReason": { "type": "string", "maxLength": 500 },
+        "reviewedBy": { "type": "string", "maxLength": 256 },
+        "reviewedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "userEmail", "esewaNumber", "esewaName", "amountCoins", "amountRs", "feeCoins", "netRs", "status", "createdAt", "updatedAt"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Immutable coin transaction ledger record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["task_reward", "checkin", "referral_bonus", "withdrawal_lock", "withdrawal_approved", "withdrawal_refund", "task_escrow", "task_refund", "topup_credit", "admin_adjustment", "promote_topup", "promote_spend", "promote_refund", "promote_adjustment", "shortlink_reward", "ad_reward", "tap_reward", "leaderboard_reward"] },
+        "amountCoins": { "type": "integer" },
+        "balanceAfter": { "type": "integer" },
+        "refId": { "type": "string", "maxLength": 128 },
+        "note": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "amountCoins", "balanceAfter", "note", "createdAt"]
+    },
+    "ReferralRecord": {
+      "title": "ReferralRecord",
+      "description": "Tracks referrer-to-referred relationship and lifetime commission earned.",
+      "type": "object",
+      "properties": {
+        "referrerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referredUserId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referredUserName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "referralCode": { "type": "string", "minLength": 4, "maxLength": 24 },
+        "totalCommissionCoins": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["referrerId", "referredUserId", "referredUserName", "referralCode", "totalCommissionCoins", "createdAt", "updatedAt"]
+    },
+    "CheckinClaim": {
+      "title": "CheckinClaim",
+      "description": "Daily check-in claim keyed by uid_nepalDayIndex.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nepalDayIndex": { "type": "integer" },
+        "nepalDate": { "type": "string", "minLength": 8, "maxLength": 16 },
+        "streakDay": { "type": "integer" },
+        "rewardCoins": { "type": "integer" },
+        "claimedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "nepalDayIndex", "nepalDate", "streakDay", "rewardCoins", "claimedAt"]
+    },
+    "AdItem": {
+      "title": "AdItem",
+      "description": "Video or Link advertisement managed by admin.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["video", "link"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 600 },
+        "mediaUrl": { "type": "string", "maxLength": 1000 },
+        "ctaUrl": { "type": "string", "maxLength": 1000 },
+        "placement": { "type": "string", "enum": ["all", "profile", "checkin", "watch"] },
+        "durationSec": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "impressions": { "type": "integer" },
+        "clicks": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "title", "active", "impressions", "clicks", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "User notification entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "type": { "type": "string", "enum": ["task", "withdrawal", "referral", "payment", "system"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "message", "type", "read", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Admin activity audit log.",
+      "type": "object",
+      "properties": {
+        "adminId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "adminEmail": { "type": "string", "minLength": 3, "maxLength": 256 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "targetType": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 800 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminId", "adminEmail", "action", "targetType", "targetId", "createdAt"]
+    },
+    "ReferralCodeLookup": {
+      "title": "ReferralCodeLookup",
+      "description": "PII-free referral code lookup mapping code to owner UID.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 4, "maxLength": 24, "pattern": "^[A-Z0-9]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "ownerUid", "ownerName", "createdAt"]
+    },
+    "ClockSync": {
+      "title": "ClockSync",
+      "description": "Per-user server timestamp probe document for syncing client clock with Firestore request.time.",
+      "type": "object",
+      "properties": {
+        "ts": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ts"]
+    },
+    "ShortLinkItem": {
+      "title": "ShortLinkItem",
+      "description": "Admin-managed shortened link without exposing secret key to users.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 600 },
+        "shortUrl": { "type": "string", "minLength": 8, "maxLength": 1000 },
+        "rewardCoins": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "claimCount": { "type": "integer" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "shortUrl", "rewardCoins", "active", "createdAt", "updatedAt"]
+    },
+    "ShortLinkSecret": {
+      "title": "ShortLinkSecret",
+      "description": "Admin-only secret verification key paired with a ShortLinkItem.",
+      "type": "object",
+      "properties": {
+        "linkId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "secretKey": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "rewardCoins": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["linkId", "secretKey", "rewardCoins", "createdAt", "updatedAt"]
+    },
+    "ShortLinkClaim": {
+      "title": "ShortLinkClaim",
+      "description": "One-time per-user claim verification record for a Complete Link.",
+      "type": "object",
+      "properties": {
+        "linkId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "linkTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "submittedKey": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "rewardCoins": { "type": "integer" },
+        "credited": { "type": "boolean" },
+        "claimedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["linkId", "linkTitle", "userId", "submittedKey", "rewardCoins", "credited", "claimedAt"]
+    },
+    "SupportConversation": {
+      "title": "SupportConversation",
+      "description": "User-to-Admin support conversation thread header.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "userEmail": { "type": "string", "minLength": 3, "maxLength": 256 },
+        "userPhoto": { "type": "string", "maxLength": 1000 },
+        "lastMessage": { "type": "string", "maxLength": 1000 },
+        "lastSenderRole": { "type": "string", "enum": ["user", "admin"] },
+        "unreadByAdmin": { "type": "integer" },
+        "unreadByUser": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "userEmail", "lastMessage", "lastSenderRole", "unreadByAdmin", "unreadByUser", "createdAt", "updatedAt"]
+    },
+    "SupportMessage": {
+      "title": "SupportMessage",
+      "description": "Message inside a user support thread.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "senderRole": { "type": "string", "enum": ["user", "admin"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "senderId", "senderName", "senderRole", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and wallet balances."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public-safe leaderboard projection without PII."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Server-trusted admin registry."
+    },
+    "/adminInvites/{emailId}": {
+      "schema": { "$ref": "#/entities/AdminInvite" },
+      "description": "Email-keyed admin grants managed by super admin."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "Platform configuration documents (app, economy, payment, integrations, texts, checkin)."
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/TaskItem" },
+      "description": "Admin-managed tasks."
+    },
+    "/userTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/UserTask" },
+      "description": "User-created tasks gated by admin approval."
+    },
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/TaskSubmission" },
+      "description": "Task completion proof submissions."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentProof" },
+      "description": "Manual eSewa payment proof records."
+    },
+    "/withdrawals/{withdrawalId}": {
+      "schema": { "$ref": "#/entities/WithdrawalRequest" },
+      "description": "User eSewa withdrawal requests."
+    },
+    "/ledger/{ledgerId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Immutable coin transaction ledger."
+    },
+    "/referrals/{referralId}": {
+      "schema": { "$ref": "#/entities/ReferralRecord" },
+      "description": "Referral links and lifetime commissions."
+    },
+    "/checkins/{checkinId}": {
+      "schema": { "$ref": "#/entities/CheckinClaim" },
+      "description": "Daily check-in records keyed by uid_nepalDayIndex."
+    },
+    "/ads/{adId}": {
+      "schema": { "$ref": "#/entities/AdItem" },
+      "description": "Admin-managed video and link ads."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "User notifications."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Admin audit trail."
+    },
+    "/referralCodes/{code}": {
+      "schema": { "$ref": "#/entities/ReferralCodeLookup" },
+      "description": "PII-free referral code lookup."
+    },
+    "/clockSync/{userId}": {
+      "schema": { "$ref": "#/entities/ClockSync" },
+      "description": "Per-user server timestamp sync record."
+    },
+    "/shortLinks/{linkId}": {
+      "schema": { "$ref": "#/entities/ShortLinkItem" },
+      "description": "Public Complete Link metadata without secret key."
+    },
+    "/shortLinkSecrets/{linkId}": {
+      "schema": { "$ref": "#/entities/ShortLinkSecret" },
+      "description": "Admin-only secret keys for Complete Links."
+    },
+    "/linkClaims/{claimId}": {
+      "schema": { "$ref": "#/entities/ShortLinkClaim" },
+      "description": "One-time per-user claim verification records keyed by linkId__uid."
+    },
+    "/conversations/{userId}": {
+      "schema": { "$ref": "#/entities/SupportConversation" },
+      "description": "User-to-Admin support thread summary."
+    },
+    "/conversations/{userId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SupportMessage" },
+      "description": "Messages inside user support thread."
+    }
+  }
+}

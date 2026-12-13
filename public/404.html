@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Np Task</title>
+    <script>
+      (function (l) {
+        var target = l.pathname + l.search + l.hash;
+        l.replace(
+          l.protocol +
+            '//' +
+            l.host +
+            '/?p=' +
+            encodeURIComponent(l.pathname) +
+            (l.search ? '&q=' + encodeURIComponent(l.search.slice(1)) : '') +
+            l.hash
+        );
+      })(window.location);
+    </script>
+  </head>
+  <body></body>
+</html>
