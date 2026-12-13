@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ExternalLink, Sparkles } from 'lucide-react';
 import { useI18n } from '../contexts/I18nContext';
-import { DIRECT_LINKS, openDirectLinkNow } from '../lib/directAds';
+import { RANDOM_DIRECT_LINK, openDirectLinkNow } from '../lib/directAds';
 
 interface BannerAdWidgetProps {
   size?: '320x50' | '160x600' | 'banner';
@@ -96,10 +96,7 @@ export const BannerAdWidget: React.FC<BannerAdWidgetProps> = ({
     return () => window.removeEventListener('message', onMsg);
   }, [iframeConfig]);
 
-  const sponsorUrl = useMemo(
-    () => DIRECT_LINKS[Math.floor(Math.random() * DIRECT_LINKS.length)],
-    []
-  );
+  const sponsorUrl = RANDOM_DIRECT_LINK;
 
   if (iframeConfig) {
     return (
@@ -116,7 +113,7 @@ export const BannerAdWidget: React.FC<BannerAdWidgetProps> = ({
             data-no-direct-ad="true"
             onClick={(e) => {
               e.stopPropagation();
-              openDirectLinkNow('https://arwf.org/4/000b23e5e0b8c1b696e61d3d3e4dce82');
+              openDirectLinkNow(sponsorUrl);
             }}
             className="text-[11px] font-semibold text-[#003893] dark:text-blue-400 hover:underline cursor-pointer"
           >
@@ -188,7 +185,7 @@ export const BannerAdWidget: React.FC<BannerAdWidgetProps> = ({
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          openDirectLinkNow('https://arwf.org/4/000b23e5e0b8c1b696e61d3d3e4dce82');
+          openDirectLinkNow(sponsorUrl);
         }}
         className="w-full p-4 rounded-xl bg-gradient-to-r from-[#003893] to-[#DC143C] text-white font-bold flex items-center justify-between gap-3 shadow-sm hover:opacity-95 transition min-h-[56px]"
       >

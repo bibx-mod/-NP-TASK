@@ -7,7 +7,10 @@ import './index.css';
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   if (import.meta.env.PROD) {
     registerSW({
-      immediate: true,
+      immediate: false,
+      onNeedRefresh() {
+        // Defer applying updates until next cold launch after closing from recent apps
+      },
       onOfflineReady() {
         // Service worker cached shell for offline mode
       },

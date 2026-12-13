@@ -700,7 +700,7 @@ export const AdminSettingsPage: React.FC = () => {
                   type="url"
                   value={econForm.tapChallengeDirectUrl || ''}
                   onChange={(e) => setEconForm({ ...econForm, tapChallengeDirectUrl: e.target.value })}
-                  placeholder="https://uplcm.com/4/12059626"
+                  placeholder="https://asiafilm.org/4/00c12b4fab0d77031585e997c84281cc"
                   className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2 text-sm font-mono-num"
                 />
               </div>

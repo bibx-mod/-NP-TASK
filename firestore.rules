@@ -57,7 +57,7 @@ service cloud.firestore {
     function isNotBanned() {
       return !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
         !('banned' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) ||
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.banned == false;
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.banned != true;
     }
 
     function currentNepalDayIndex() {
@@ -535,20 +535,45 @@ service cloud.firestore {
         )
         ||
         (
-          isValidUserProfile(incoming())
-          && request.auth.uid == userId
-          && existing().banned == false
-          && incoming().uid == existing().uid
-          && incoming().role == existing().role
-          && incoming().banned == existing().banned
-          && incoming().createdAt == existing().createdAt
+          request.auth.uid == userId
+          && (!('banned' in existing()) || existing().banned != true)
+          && (!('uid' in existing()) || incoming().uid == existing().uid)
+          && (!('email' in existing()) || incoming().email == existing().email)
+          && (!('role' in existing()) || incoming().role == existing().role)
+          && (!('banned' in existing()) || incoming().banned == existing().banned)
+          && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
           && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'photoURL', 'esewaNumber', 'esewaName',
+            'language', 'theme', 'termsAcceptedAt', 'referralCode',
+            'coinBalance', 'lockedCoins', 'lifetimeCoins', 'promoteBalanceRs',
+            'streakCount', 'lastCheckinDay', 'lastClaimedLinkId',
+            'lastWatchAdAtMs', 'watchAdsDayIndex', 'watchAdsTodayCount',
+            'lastTapDayIndex', 'tapClaimsTodayCount',
+            'updatedAt'
+          ])
+          && incoming().coinBalance is int && incoming().coinBalance >= 0
+          && (!('lockedCoins' in incoming()) || (incoming().lockedCoins is int && incoming().lockedCoins >= 0))
+          && (!('lifetimeCoins' in incoming()) || (incoming().lifetimeCoins is int && incoming().lifetimeCoins >= 0))
           && (
             !('promoteBalanceRs' in incoming())
+            || !('promoteBalanceRs' in existing())
+            || incoming().promoteBalanceRs == existing().promoteBalanceRs
             || incoming().promoteBalanceRs == null
-            || (!('promoteBalanceRs' in existing()) && incoming().promoteBalanceRs == 0)
-            || ('promoteBalanceRs' in existing() && existing().promoteBalanceRs is number && incoming().promoteBalanceRs <= existing().promoteBalanceRs)
+            || (existing().promoteBalanceRs is number && incoming().promoteBalanceRs is number && incoming().promoteBalanceRs >= 0 && incoming().promoteBalanceRs <= existing().promoteBalanceRs)
           )
+          && (!('displayName' in incoming()) || !('displayName' in existing()) || incoming().displayName == existing().displayName || (incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 120))
+          && (!('photoURL' in incoming()) || !('photoURL' in existing()) || incoming().photoURL == existing().photoURL || incoming().photoURL == null || isValidOptionalUrl(incoming().photoURL))
+          && (!('language' in incoming()) || !('language' in existing()) || incoming().language == existing().language || incoming().language == null || incoming().language in ['en', 'ne'])
+          && (!('theme' in incoming()) || !('theme' in existing()) || incoming().theme == existing().theme || incoming().theme == null || incoming().theme in ['light', 'dark'])
+          && (!('streakCount' in incoming()) || ('streakCount' in existing() && incoming().streakCount == existing().streakCount) || incoming().streakCount == null || (incoming().streakCount is int && incoming().streakCount >= 0))
+          && (!('lastCheckinDay' in incoming()) || ('lastCheckinDay' in existing() && incoming().lastCheckinDay == existing().lastCheckinDay) || incoming().lastCheckinDay == null || (incoming().lastCheckinDay is int && incoming().lastCheckinDay >= 0))
+          && (!('lastWatchAdAtMs' in incoming()) || ('lastWatchAdAtMs' in existing() && incoming().lastWatchAdAtMs == existing().lastWatchAdAtMs) || incoming().lastWatchAdAtMs == null || (incoming().lastWatchAdAtMs is int && incoming().lastWatchAdAtMs >= 0))
+          && (!('watchAdsDayIndex' in incoming()) || ('watchAdsDayIndex' in existing() && incoming().watchAdsDayIndex == existing().watchAdsDayIndex) || incoming().watchAdsDayIndex == null || (incoming().watchAdsDayIndex is int && incoming().watchAdsDayIndex >= 0))
+          && (!('watchAdsTodayCount' in incoming()) || ('watchAdsTodayCount' in existing() && incoming().watchAdsTodayCount == existing().watchAdsTodayCount) || incoming().watchAdsTodayCount == null || (incoming().watchAdsTodayCount is int && incoming().watchAdsTodayCount >= 0))
+          && (!('lastTapDayIndex' in incoming()) || ('lastTapDayIndex' in existing() && incoming().lastTapDayIndex == existing().lastTapDayIndex) || incoming().lastTapDayIndex == null || (incoming().lastTapDayIndex is int && incoming().lastTapDayIndex >= 0))
+          && (!('tapClaimsTodayCount' in incoming()) || ('tapClaimsTodayCount' in existing() && incoming().tapClaimsTodayCount == existing().tapClaimsTodayCount) || incoming().tapClaimsTodayCount == null || (incoming().tapClaimsTodayCount is int && incoming().tapClaimsTodayCount >= 0))
+          && (!('lastClaimedLinkId' in incoming()) || ('lastClaimedLinkId' in existing() && incoming().lastClaimedLinkId == existing().lastClaimedLinkId) || incoming().lastClaimedLinkId == null || (incoming().lastClaimedLinkId is string && incoming().lastClaimedLinkId.size() <= 128))
         )
       );
 
@@ -657,7 +682,8 @@ service cloud.firestore {
 
     match /userTasks/{taskId} {
       allow get: if isValidDocId(taskId) && isSignedIn() && (
-        existing().status == 'active' || existing().creatorId == request.auth.uid || isAdmin()
+        isAdmin()
+        || (resource != null && (existing().status == 'active' || existing().creatorId == request.auth.uid))
       );
       allow list: if isSignedIn() && (
         resource.data.status == 'active' || resource.data.creatorId == request.auth.uid || isAdmin()
@@ -704,7 +730,9 @@ service cloud.firestore {
 
     match /submissions/{submissionId} {
       allow get: if isValidDocId(submissionId) && isSignedIn() && (
-        existing().userId == request.auth.uid || isAdmin()
+        isAdmin()
+        || (resource == null && isVerifiedUser())
+        || (resource != null && existing().userId == request.auth.uid)
       );
       allow list: if isSignedIn() && (
         resource.data.userId == request.auth.uid || isAdmin()
@@ -730,7 +758,9 @@ service cloud.firestore {
 
     match /payments/{paymentId} {
       allow get: if isValidDocId(paymentId) && isSignedIn() && (
-        existing().userId == request.auth.uid || isAdmin()
+        isAdmin()
+        || (resource == null && isVerifiedUser())
+        || (resource != null && existing().userId == request.auth.uid)
       );
       allow list: if isSignedIn() && (
         resource.data.userId == request.auth.uid || isAdmin()
@@ -758,7 +788,9 @@ service cloud.firestore {
 
     match /withdrawals/{withdrawalId} {
       allow get: if isValidDocId(withdrawalId) && isSignedIn() && (
-        existing().userId == request.auth.uid || isAdmin()
+        isAdmin()
+        || (resource == null && isVerifiedUser())
+        || (resource != null && existing().userId == request.auth.uid)
       );
       allow list: if isSignedIn() && (
         resource.data.userId == request.auth.uid || isAdmin()
@@ -783,7 +815,9 @@ service cloud.firestore {
 
     match /ledger/{ledgerId} {
       allow get: if isValidDocId(ledgerId) && isSignedIn() && (
-        existing().userId == request.auth.uid || isAdmin()
+        isAdmin()
+        || (resource == null && isVerifiedUser())
+        || (resource != null && existing().userId == request.auth.uid)
       );
       allow list: if isSignedIn() && (
         resource.data.userId == request.auth.uid || isAdmin()
@@ -804,7 +838,9 @@ service cloud.firestore {
 
     match /referrals/{referralId} {
       allow get: if isValidDocId(referralId) && isSignedIn() && (
-        existing().referrerId == request.auth.uid || existing().referredUserId == request.auth.uid || isAdmin()
+        isAdmin()
+        || (resource == null && isVerifiedUser())
+        || (resource != null && (existing().referrerId == request.auth.uid || existing().referredUserId == request.auth.uid))
       );
       allow list: if isSignedIn() && (
         resource.data.referrerId == request.auth.uid || resource.data.referredUserId == request.auth.uid || isAdmin()
@@ -828,7 +864,9 @@ service cloud.firestore {
 
     match /checkins/{checkinId} {
       allow get: if isValidDocId(checkinId) && isSignedIn() && (
-        existing().userId == request.auth.uid || isAdmin()
+        isAdmin()
+        || (resource == null && isVerifiedUser())
+        || (resource != null && existing().userId == request.auth.uid)
       );
       allow list: if isSignedIn() && (
         resource.data.userId == request.auth.uid || isAdmin()
@@ -871,7 +909,9 @@ service cloud.firestore {
 
     match /notifications/{notificationId} {
       allow get: if isValidDocId(notificationId) && isSignedIn() && (
-        existing().userId == request.auth.uid || isAdmin()
+        isAdmin()
+        || (resource == null && isVerifiedUser())
+        || (resource != null && existing().userId == request.auth.uid)
       );
       allow list: if isSignedIn() && (
         resource.data.userId == request.auth.uid || isAdmin()
@@ -939,9 +979,31 @@ service cloud.firestore {
     }
 
     match /linkClaims/{claimId} {
-      allow get, list: if isSignedIn();
-      allow create, update: if isSignedIn() && isNotBanned();
-      allow delete: if isAdmin();
+      allow get: if isValidDocId(claimId) && isSignedIn() && (
+        isAdmin()
+        || (resource == null && isVerifiedUser())
+        || (resource != null && existing().userId == request.auth.uid)
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidDocId(claimId)
+        && isVerifiedUser()
+        && isNotBanned()
+        && isValidLinkClaim(incoming())
+        && incoming().userId == request.auth.uid
+        && claimId == (incoming().linkId + '__' + request.auth.uid)
+        && incoming().claimedAt == request.time;
+      allow update: if isValidDocId(claimId)
+        && isVerifiedUser()
+        && isNotBanned()
+        && isValidLinkClaim(incoming())
+        && existing().credited == false
+        && incoming().userId == request.auth.uid
+        && incoming().linkId == existing().linkId
+        && claimId == (incoming().linkId + '__' + request.auth.uid)
+        && incoming().claimedAt == request.time;
+      allow delete: if isValidDocId(claimId) && isAdmin();
     }
 
     match /conversations/{userId} {

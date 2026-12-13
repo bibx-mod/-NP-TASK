@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   Activity,
@@ -26,6 +26,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { BrandMark } from '../components/BrandMark';
+import { scrollPageToTop } from '../lib/utils';
 
 const adminNav = [
   { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -53,6 +54,10 @@ export const AdminLayout: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const location = useLocation();
+
+  useLayoutEffect(() => {
+    scrollPageToTop();
+  }, [location.pathname, location.search]);
 
   const currentLabel =
     adminNav.find((item) => (item.end ? location.pathname === item.to : location.pathname.startsWith(item.to)))?.label ||

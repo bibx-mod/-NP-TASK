@@ -119,7 +119,7 @@ export const DEFAULT_ECONOMY_SETTINGS: EconomySettings = {
   tapChallengeRewardCoins: 25,
   tapChallengeLinkInterval: 10,
   tapChallengeDailyLimit: 5,
-  tapChallengeDirectUrl: 'https://uplcm.com/4/12059626',
+  tapChallengeDirectUrl: 'https://asiafilm.org/4/00c12b4fab0d77031585e997c84281cc',
   leaderboardFirstRewardCoins: 100,
   leaderboardSecondRewardCoins: 50,
   leaderboardThirdRewardCoins: 25,

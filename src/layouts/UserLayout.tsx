@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
 import {
@@ -38,7 +38,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { useToast } from '../contexts/ToastContext';
 import { triggerInstallGuide, usePWAInstall } from '../hooks/usePWAInstall';
 import { db } from '../lib/firebase';
-import { coinsToRs, formatCoins } from '../lib/utils';
+import { coinsToRs, formatCoins, scrollPageToTop } from '../lib/utils';
 import { BrandMark } from '../components/BrandMark';
 import { CoinIcon } from '../components/Illustrations';
 import { FloatingWhatsApp } from '../components/FloatingWhatsApp';
@@ -99,10 +99,14 @@ export const UserLayout: React.FC = () => {
     return () => unsub();
   }, [profile?.uid]);
 
-  // Close drawer on route change
+  // Close drawer and snap to top on route / query change
   useEffect(() => {
     setDrawerOpen(false);
-  }, [location.pathname]);
+  }, [location.pathname, location.search]);
+
+  useLayoutEffect(() => {
+    scrollPageToTop();
+  }, [location.pathname, location.search]);
 
   // Close drawer on Escape
   useEffect(() => {
@@ -453,6 +457,9 @@ export const UserLayout: React.FC = () => {
 
         <main className="flex-1 w-full max-w-6xl mx-auto px-3.5 sm:px-6 lg:px-8 py-5 pb-24 lg:pb-10 space-y-5">
           <Outlet />
+          {!['/', '/tasks', '/complete-links', '/ads', '/tap-challenge'].includes(
+            location.pathname
+          ) && <BannerAdWidget size="banner" />}
           <BannerAdWidget size="320x50" />
         </main>
       </div>

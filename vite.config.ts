@@ -11,7 +11,7 @@ export default defineConfig(() => {
       react(),
       tailwindcss(),
       VitePWA({
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
         includeAssets: [
           'np-task-logo.png',
           'favicon.png',
@@ -55,8 +55,8 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          skipWaiting: true,
-          clientsClaim: true,
+          skipWaiting: false,
+          clientsClaim: false,
           cleanupOutdatedCaches: true,
           ignoreURLParametersMatching: [/^v$/],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,

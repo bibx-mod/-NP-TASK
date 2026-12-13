@@ -6,12 +6,12 @@ let firestoreClockOffsetMs = 0;
 
 export function setFirestoreServerNowMs(serverNowMs: number): void {
   if (Number.isFinite(serverNowMs) && serverNowMs > 0) {
-    firestoreClockOffsetMs = serverNowMs - Date.now();
+    firestoreClockOffsetMs = Math.trunc(serverNowMs) - Date.now();
   }
 }
 
 export function getSyncedNowMs(): number {
-  return Date.now() + firestoreClockOffsetMs;
+  return Math.trunc(Date.now() + firestoreClockOffsetMs);
 }
 
 export function getNepalDayIndex(nowMs: number = getSyncedNowMs()): number {

@@ -1,7 +1,8 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from './lib/firebase';
+import { scrollPageToTop } from './lib/utils';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { I18nProvider } from './contexts/I18nContext';
 import { ToastProvider } from './contexts/ToastContext';
@@ -20,26 +21,19 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
   importer: () => Promise<{ default: T }>
 ) {
   return lazy(async () => {
-    try {
-      return await importer();
-    } catch {
-      await new Promise((r) => setTimeout(r, 400));
+    const delays = [350, 800, 1500, 2500];
+    let lastErr: unknown;
+    for (let attempt = 0; attempt <= delays.length; attempt++) {
       try {
         return await importer();
-      } catch {
-        await new Promise((r) => setTimeout(r, 900));
-        try {
-          return await importer();
-        } catch (finalErr) {
-          const reloadKey = 'nptask_chunk_reload_once';
-          if (typeof window !== 'undefined' && !window.sessionStorage.getItem(reloadKey)) {
-            window.sessionStorage.setItem(reloadKey, '1');
-            window.location.reload();
-          }
-          throw finalErr;
+      } catch (err) {
+        lastErr = err;
+        if (attempt < delays.length) {
+          await new Promise((r) => setTimeout(r, delays[attempt]));
         }
       }
     }
+    throw lastErr;
   });
 }
 
@@ -82,11 +76,35 @@ const AdminAdminsPage = lazyWithRetry(() => import('./pages/admin/AdminAdminsPag
 const AdminMessagesPage = lazyWithRetry(() => import('./pages/admin/AdminMessagesPage').then((m) => ({ default: m.AdminMessagesPage })));
 const AdminAuditPage = lazyWithRetry(() => import('./pages/admin/AdminAuditPage').then((m) => ({ default: m.AdminAuditPage })));
 
-const PageLoader: React.FC = () => (
-  <div className="py-4">
-    <CardSkeleton rows={3} />
-  </div>
-);
+const PageLoader: React.FC = () => {
+  useLayoutEffect(() => {
+    scrollPageToTop();
+  }, []);
+  return (
+    <div className="py-4">
+      <CardSkeleton rows={3} />
+    </div>
+  );
+};
+
+const ScrollToTop: React.FC = () => {
+  const { pathname, search } = useLocation();
+
+  useLayoutEffect(() => {
+    if (typeof window !== 'undefined' && 'scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
+    scrollPageToTop();
+    const raf = window.requestAnimationFrame(() => scrollPageToTop());
+    const t = window.setTimeout(() => scrollPageToTop(), 80);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(t);
+    };
+  }, [pathname, search]);
+
+  return null;
+};
 
 const AppRoutes: React.FC = () => {
   const { firebaseUser, authReady, isAdmin, termsAccepted, acceptTerms } = useAuth();
@@ -206,6 +224,7 @@ const ProvidersShell: React.FC = () => {
     <SettingsProvider isAuthenticated={isAuthed}>
       <AuthProvider>
         <BrowserRouter>
+          <ScrollToTop />
           <AppRoutes />
         </BrowserRouter>
       </AuthProvider>

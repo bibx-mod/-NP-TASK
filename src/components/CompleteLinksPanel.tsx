@@ -6,7 +6,7 @@ import { useI18n } from '../contexts/I18nContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { useToast } from '../contexts/ToastContext';
 import { db } from '../lib/firebase';
-import { coinsToRs, formatCoins, formatRs } from '../lib/utils';
+import { coinsToRs, formatCoins, formatRs, formatUserFacingError } from '../lib/utils';
 import { claimShortLinkWithKey } from '../services/firestoreService';
 import { CoinIcon } from './Illustrations';
 import { EmptyState } from './EmptyState';
@@ -68,7 +68,7 @@ export const CompleteLinksPanel: React.FC = () => {
 
   const handleClaim = async (e: React.FormEvent, link: ShortLinkItem) => {
     e.preventDefault();
-    if (!profile) return;
+    if (!profile || submittingId) return;
     const enteredKey = (keysByLink[link.id] || '').trim();
     if (!enteredKey) {
       showToast(
@@ -91,8 +91,15 @@ export const CompleteLinksPanel: React.FC = () => {
           : `Verified! +${res.rewardCoins} coins added to your wallet.`,
         'success'
       );
-    } catch (err: any) {
-      showToast(err?.message || 'Verification failed. Check your key.', 'error');
+    } catch (err: unknown) {
+      showToast(
+        formatUserFacingError(
+          err,
+          lang === 'ne' ? 'प्रमाणीकरण असफल भयो। कृपया कि जाँच गर्नुहोस्।' : 'Verification failed. Check your key.',
+          lang
+        ),
+        'error'
+      );
     } finally {
       setSubmittingId(null);
     }

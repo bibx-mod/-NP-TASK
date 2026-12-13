@@ -10,6 +10,7 @@ import {
   buildReferralInviteLink,
   formatCoins,
   formatTimestamp,
+  formatUserFacingError,
   getAutoHostedBaseUrl,
 } from '../../lib/utils';
 import { applyReferralCode } from '../../services/firestoreService';
@@ -94,8 +95,8 @@ export const ReferralsPage: React.FC = () => {
       clearPendingRefCode();
       showToast('Referral code linked successfully!', 'success');
       setCodeInput('');
-    } catch (err: any) {
-      showToast(err?.message || 'Failed to apply code.', 'error');
+    } catch (err: unknown) {
+      showToast(formatUserFacingError(err, 'Failed to apply code.'), 'error');
     } finally {
       setApplying(false);
     }

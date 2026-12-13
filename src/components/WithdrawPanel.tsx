@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -21,7 +21,15 @@ import { useSettings } from '../contexts/SettingsContext';
 import { useToast } from '../contexts/ToastContext';
 import { db } from '../lib/firebase';
 import type { ImgBBUploadResult } from '../lib/imgbb';
-import { coinsToRs, formatCoins, formatRs, formatTimestamp, rsToCoins } from '../lib/utils';
+import {
+  coinsToRs,
+  formatCoins,
+  formatRs,
+  formatTimestamp,
+  formatUserFacingError,
+  rsToCoins,
+  scrollPageToTop,
+} from '../lib/utils';
 import { requestWithdrawal, submitStandalonePaymentProof } from '../services/firestoreService';
 import { PaymentReceiverCard } from './PaymentReceiverCard';
 import { ProofUploadBox } from './ProofUploadBox';
@@ -77,6 +85,17 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
   useEffect(() => {
     setActiveTab(defaultTab);
   }, [defaultTab]);
+
+  useLayoutEffect(() => {
+    scrollPageToTop();
+    const raf = window.requestAnimationFrame(() => scrollPageToTop());
+    return () => window.cancelAnimationFrame(raf);
+  }, [defaultTab]);
+
+  const handleSelectTab = (tab: WalletPanelTab) => {
+    setActiveTab(tab);
+    scrollPageToTop();
+  };
 
   useEffect(() => {
     if (profile?.esewaNumber && !walletNumber) setWalletNumber(profile.esewaNumber);
@@ -181,8 +200,8 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
       setConfirmOpen(false);
       showToast(`${methodLabel} withdrawal submitted! Coins locked until payout.`, 'success');
       setActiveTab('history');
-    } catch (err: any) {
-      showToast(err?.message || 'Could not submit withdrawal.', 'error');
+    } catch (err: unknown) {
+      showToast(formatUserFacingError(err, 'Could not submit withdrawal.', lang), 'error');
     } finally {
       setSubmitting(false);
     }
@@ -240,8 +259,8 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
           : `Rs ${cleanAmount} deposit submitted! Funds will appear in your Promote Wallet once Admin verifies.`,
         'success'
       );
-    } catch (err: any) {
-      showToast(err?.message || 'Could not submit deposit proof.', 'error');
+    } catch (err: unknown) {
+      showToast(formatUserFacingError(err, 'Could not submit deposit proof.', lang), 'error');
     } finally {
       setDepositSubmitting(false);
     }
@@ -291,7 +310,7 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
           <div className="mt-4 flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setActiveTab('deposit')}
+              onClick={() => handleSelectTab('deposit')}
               className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 text-xs font-extrabold min-h-[40px] transition cursor-pointer"
             >
               <PlusCircle className="w-3.5 h-3.5" />
@@ -320,7 +339,7 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
           type="button"
           role="tab"
           aria-selected={activeTab === 'request'}
-          onClick={() => setActiveTab('request')}
+          onClick={() => handleSelectTab('request')}
           className={`flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-3 text-xs sm:text-sm font-extrabold transition min-h-[46px] cursor-pointer ${
             activeTab === 'request'
               ? 'bg-white dark:bg-slate-800 text-[#FF7A00] dark:text-amber-400 shadow-xs'
@@ -335,7 +354,7 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
           type="button"
           role="tab"
           aria-selected={activeTab === 'deposit'}
-          onClick={() => setActiveTab('deposit')}
+          onClick={() => handleSelectTab('deposit')}
           className={`flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-3 text-xs sm:text-sm font-extrabold transition min-h-[46px] cursor-pointer ${
             activeTab === 'deposit'
               ? 'bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow-xs'
@@ -350,7 +369,7 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
           type="button"
           role="tab"
           aria-selected={activeTab === 'history'}
-          onClick={() => setActiveTab('history')}
+          onClick={() => handleSelectTab('history')}
           className={`flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-3 text-xs sm:text-sm font-extrabold transition min-h-[46px] cursor-pointer ${
             activeTab === 'history'
               ? 'bg-white dark:bg-slate-800 text-[#FF7A00] dark:text-amber-400 shadow-xs'
@@ -366,7 +385,7 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
             type="button"
             role="tab"
             aria-selected={activeTab === 'ledger'}
-            onClick={() => setActiveTab('ledger')}
+            onClick={() => handleSelectTab('ledger')}
             className={`flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-3 text-xs sm:text-sm font-extrabold transition min-h-[46px] cursor-pointer ${
               activeTab === 'ledger'
                 ? 'bg-white dark:bg-slate-800 text-[#FF7A00] dark:text-amber-400 shadow-xs'

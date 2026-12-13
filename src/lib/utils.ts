@@ -192,6 +192,72 @@ export function buildReferralInviteLink(
   return `${rawCustom}${separator}ref=${encodedCode}`;
 }
 
+export function formatUserFacingError(
+  err: unknown,
+  fallback: string,
+  lang: 'en' | 'ne' = 'en'
+): string {
+  let raw = '';
+  if (typeof err === 'string') {
+    raw = err;
+  } else if (err && typeof err === 'object' && 'message' in err) {
+    raw = String((err as { message?: unknown }).message || '');
+  }
+
+  raw = raw.trim();
+  if (!raw) return fallback;
+
+  if (raw.startsWith('{') && raw.includes('"error"')) {
+    try {
+      const parsed = JSON.parse(raw) as { error?: unknown };
+      if (typeof parsed?.error === 'string' && parsed.error.trim()) {
+        raw = parsed.error.trim();
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  const lower = raw.toLowerCase();
+  if (lower.includes('missing or insufficient permissions') || lower.includes('permission-denied')) {
+    return lang === 'ne'
+      ? 'अनुमति त्रुटि भयो। कृपया पेज रिफ्रेस गरी पुनः प्रयास गर्नुहोस्।'
+      : 'Permission check failed. Please refresh and try again.';
+  }
+  if (lower.includes('quota exceeded')) {
+    return lang === 'ne'
+      ? 'सर्भर दैनिक सीमा पूरा भयो। कृपया केही समयपछि प्रयास गर्नुहोस्।'
+      : 'Service daily quota reached. Please try again later.';
+  }
+  if (
+    lower.includes('client is offline') ||
+    lower.includes('network-request-failed') ||
+    lower.includes('failed to get document because the client is offline')
+  ) {
+    return lang === 'ne'
+      ? 'इन्टरनेट जडान कमजोर छ। नेटवर्क जाँच गरी पुनः प्रयास गर्नुहोस्।'
+      : 'Network connection issue. Check your internet and try again.';
+  }
+  if (lower.includes('aborted') || lower.includes('failed-precondition')) {
+    return lang === 'ne'
+      ? 'अनुरोध दोहोरियो, कृपया पुनः प्रयास गर्नुहोस्।'
+      : 'Please try claiming again in a moment.';
+  }
+
+  return raw.replace(/^FirebaseError:\s*/i, '').slice(0, 220) || fallback;
+}
+
+export function scrollPageToTop(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+  } catch {
+    window.scrollTo(0, 0);
+  }
+  if (document.documentElement) document.documentElement.scrollTop = 0;
+  if (document.body) document.body.scrollTop = 0;
+}
+
 export function cn(...classes: (string | false | null | undefined)[]): string {
   return classes.filter(Boolean).join(' ');
 }

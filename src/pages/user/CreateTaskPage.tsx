@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Clock,
@@ -35,6 +35,7 @@ import {
   formatRs,
   formatTimestamp,
   isSafeHttpUrl,
+  scrollPageToTop,
 } from '../../lib/utils';
 import {
   createUserTaskWithCoins,
@@ -81,6 +82,12 @@ export const CreateTaskPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
 
   const [myTasks, setMyTasks] = useState<UserTask[]>([]);
+
+  useLayoutEffect(() => {
+    scrollPageToTop();
+    const raf = window.requestAnimationFrame(() => scrollPageToTop());
+    return () => window.cancelAnimationFrame(raf);
+  }, []);
 
   useEffect(() => {
     if (!profile?.uid) return;

@@ -26,6 +26,7 @@ import {
   formatCoins,
   formatRemainingTime,
   formatRs,
+  formatUserFacingError,
   isSafeAssetUrl,
   isSafeHttpUrl,
 } from '../../lib/utils';
@@ -205,8 +206,8 @@ export const TaskDetailPage: React.FC = () => {
       });
       showToast('Proof submitted! Moved to Pending for Admin review.', 'success');
       navigate('/tasks?tab=pending');
-    } catch (err: any) {
-      showToast(err?.message || 'Failed to submit proof.', 'error');
+    } catch (err: unknown) {
+      showToast(formatUserFacingError(err, 'Failed to submit proof.', lang), 'error');
     } finally {
       setSubmitting(false);
     }

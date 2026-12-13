@@ -13,6 +13,7 @@ import {
   SYSTEM_TIKTOK_TASK_ID,
 } from '../config/constants';
 import { applyFontPreset, DEFAULT_FONT_PRESET } from '../config/fonts';
+import { isLegacyDirectLink, TAP_CHALLENGE_DIRECT_LINK } from '../lib/directAds';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { isSafeAssetUrl } from '../lib/utils';
 import type {
@@ -105,6 +106,10 @@ export const SettingsProvider: React.FC<{
           setEconomy({
             ...DEFAULT_ECONOMY_SETTINGS,
             ...incoming,
+            tapChallengeDirectUrl:
+              !incoming.tapChallengeDirectUrl || isLegacyDirectLink(incoming.tapChallengeDirectUrl)
+                ? TAP_CHALLENGE_DIRECT_LINK
+                : incoming.tapChallengeDirectUrl,
             promotionPackages: incoming.promotionPackages?.length
               ? incoming.promotionPackages
               : DEFAULT_PROMOTION_PACKAGES,
@@ -252,10 +257,17 @@ export const SettingsProvider: React.FC<{
           }
         } else if (id === 'economy') {
           const existing = snap.data() as Partial<EconomySettings>;
+          const econUpdates: Record<string, any> = {};
           if (!existing.promotionPackages?.length) {
+            econUpdates.promotionPackages = DEFAULT_PROMOTION_PACKAGES;
+            econUpdates.paymentTiersRs = [10, 20, 50, 100];
+          }
+          if (!existing.tapChallengeDirectUrl || isLegacyDirectLink(existing.tapChallengeDirectUrl)) {
+            econUpdates.tapChallengeDirectUrl = TAP_CHALLENGE_DIRECT_LINK;
+          }
+          if (Object.keys(econUpdates).length > 0) {
             await updateDoc(ref, {
-              promotionPackages: DEFAULT_PROMOTION_PACKAGES,
-              paymentTiersRs: [10, 20, 50, 100],
+              ...econUpdates,
               updatedBy: adminEmail,
               updatedAt: serverTimestamp(),
             });

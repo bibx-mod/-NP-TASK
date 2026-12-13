@@ -42,20 +42,44 @@ import type {
   UserTask,
 } from '../types/models';
 
+function safeNonNegInt(val: unknown): number {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.trunc(n);
+}
+
+function buildSafeUserPatch(
+  user: UserProfile,
+  updates: Record<string, unknown>
+): Record<string, unknown> {
+  return {
+    coinBalance: safeNonNegInt(user.coinBalance),
+    lockedCoins: safeNonNegInt(user.lockedCoins),
+    lifetimeCoins: safeNonNegInt(user.lifetimeCoins),
+    ...updates,
+    updatedAt: serverTimestamp(),
+  };
+}
+
 async function resolveFirestoreNowMs(uid: string): Promise<number> {
   try {
     const syncRef = doc(db, 'clockSync', uid);
     await setDoc(syncRef, { ts: serverTimestamp() });
     const fresh = await getDocFromServer(syncRef);
     const serverMs = fresh.data()?.ts?.toMillis?.();
-    if (typeof serverMs === 'number' && serverMs > 0) {
-      setFirestoreServerNowMs(serverMs);
-      return serverMs;
+    if (typeof serverMs === 'number' && Number.isFinite(serverMs) && serverMs > 0) {
+      const truncated = Math.trunc(serverMs);
+      setFirestoreServerNowMs(truncated);
+      return truncated;
     }
   } catch (err) {
     console.warn('Firestore server clock sync fallback:', err);
   }
-  return getSyncedNowMs();
+  return Math.trunc(getSyncedNowMs());
+}
+
+export async function syncFirestoreClock(uid: string): Promise<number> {
+  return resolveFirestoreNowMs(uid);
 }
 
 export async function claimDailyCheckin(
@@ -87,17 +111,17 @@ export async function claimDailyCheckin(
       ]);
 
       if (!userSnap.exists()) throw new Error('User profile not found.');
-      if (checkinSnap.exists()) throw new Error('You have already claimed today\'s check-in.');
+      if (checkinSnap.exists()) throw new Error("You have already claimed today's check-in.");
 
       const user = userSnap.data() as UserProfile;
       if (user.banned) throw new Error('Account is suspended.');
 
-      const prevDay = Math.trunc(Number(user.lastCheckinDay || 0));
+      const prevDay = safeNonNegInt(user.lastCheckinDay);
       if (prevDay >= dayIndex) {
         throw new Error('Already checked in for today.');
       }
 
-      const prevStreak = Math.max(0, Math.trunc(Number(user.streakCount || 0)));
+      const prevStreak = safeNonNegInt(user.streakCount);
       const nextStreak = prevDay === dayIndex - 1 ? prevStreak + 1 : 1;
       const cycleLen = Math.max(1, Math.round(checkinSettings.cycleLength || 7));
       const rewards = checkinSettings.rewardsByDay?.length
@@ -106,11 +130,15 @@ export async function claimDailyCheckin(
       const rewardIdx = (nextStreak - 1) % Math.min(cycleLen, rewards.length);
       const rewardCoins = Math.max(1, Math.min(50000, Math.round(Number(rewards[rewardIdx] || 10))));
 
-      const currentBalance = Math.max(0, Math.trunc(Number(user.coinBalance || 0)));
-      const currentLifetime = Math.max(0, Math.trunc(Number(user.lifetimeCoins || 0)));
+      const currentBalance = safeNonNegInt(user.coinBalance);
+      const currentLifetime = safeNonNegInt(user.lifetimeCoins);
       const newBalance = currentBalance + rewardCoins;
       const newLifetime = currentLifetime + rewardCoins;
-      const safeName = (user.displayName || user.email?.split('@')[0] || 'Member').slice(0, 120);
+      const safeName = (
+        sanitizeText(user.displayName || '', 120) ||
+        user.email?.split('@')[0] ||
+        'Member'
+      ).slice(0, 120);
       const safePhoto = isSafeHttpUrl(user.photoURL) ? user.photoURL!.trim().slice(0, 950) : '';
 
       tx.set(checkinRef, {
@@ -122,13 +150,15 @@ export async function claimDailyCheckin(
         claimedAt: serverTimestamp(),
       });
 
-      tx.update(userRef, {
-        coinBalance: newBalance,
-        lifetimeCoins: newLifetime,
-        streakCount: nextStreak,
-        lastCheckinDay: dayIndex,
-        updatedAt: serverTimestamp(),
-      });
+      tx.update(
+        userRef,
+        buildSafeUserPatch(user, {
+          coinBalance: newBalance,
+          lifetimeCoins: newLifetime,
+          streakCount: nextStreak,
+          lastCheckinDay: dayIndex,
+        })
+      );
 
       tx.set(ledgerRef, {
         userId: uid,
@@ -305,9 +335,9 @@ export async function approveSubmission(params: {
       if (!userSnap.exists()) throw new Error('User not found.');
 
       const user = userSnap.data() as UserProfile;
-      const reward = Math.max(1, Number(submission.rewardCoins || 0));
-      const newBalance = Number(user.coinBalance || 0) + reward;
-      const newLifetime = Number(user.lifetimeCoins || 0) + reward;
+      const reward = Math.max(1, Math.round(Number(submission.rewardCoins || 0)));
+      const newBalance = safeNonNegInt(user.coinBalance) + reward;
+      const newLifetime = safeNonNegInt(user.lifetimeCoins) + reward;
 
       tx.update(subRef, {
         status: 'approved',
@@ -501,7 +531,7 @@ export async function requestWithdrawal(params: {
       const user = userSnap.data() as UserProfile;
       if (user.banned) throw new Error('Account is suspended.');
 
-      const available = Number(user.coinBalance || 0);
+      const available = safeNonNegInt(user.coinBalance);
       if (coins > available) {
         throw new Error('Insufficient coin balance.');
       }
@@ -512,15 +542,17 @@ export async function requestWithdrawal(params: {
       const netRs = coinsToRs(netCoins, economy.coinsPerRupee);
 
       const nextBalance = available - coins;
-      const nextLocked = Number(user.lockedCoins || 0) + coins;
+      const nextLocked = safeNonNegInt(user.lockedCoins) + coins;
 
-      tx.update(userRef, {
-        coinBalance: nextBalance,
-        lockedCoins: nextLocked,
-        esewaNumber: cleanNumber,
-        esewaName: cleanName,
-        updatedAt: serverTimestamp(),
-      });
+      tx.update(
+        userRef,
+        buildSafeUserPatch(user, {
+          coinBalance: nextBalance,
+          lockedCoins: nextLocked,
+          esewaNumber: cleanNumber,
+          esewaName: cleanName,
+        })
+      );
 
       tx.set(withdrawalRef, {
         userId: uid,
@@ -604,8 +636,8 @@ export async function approveWithdrawal(params: {
         ]);
       }
 
-      const nextLocked = Math.max(0, Number(user.lockedCoins || 0) - Number(w.amountCoins));
-      const nextWithdrawnRs = Number(user.totalWithdrawnRs || 0) + Number(w.netRs || w.amountRs);
+      const nextLocked = Math.max(0, safeNonNegInt(user.lockedCoins) - safeNonNegInt(w.amountCoins));
+      const nextWithdrawnRs = Math.round((Number(user.totalWithdrawnRs || 0) + Number(w.netRs || w.amountRs)) * 100) / 100;
 
       tx.update(wRef, {
         status: 'approved',
@@ -627,7 +659,7 @@ export async function approveWithdrawal(params: {
         userId: user.uid,
         type: 'withdrawal_approved',
         amountCoins: 0,
-        balanceAfter: Number(user.coinBalance || 0),
+        balanceAfter: safeNonNegInt(user.coinBalance),
         refId: withdrawalId,
         note: `${methodLabel} payout approved: Rs ${w.netRs} (Ref: ${sanitizeText(esewaRefId || 'Verified', 60)})`,
         createdAt: serverTimestamp(),
@@ -645,9 +677,9 @@ export async function approveWithdrawal(params: {
       // Lifetime referral commission credit
       if (referrerUid && commissionCoins > 0 && refUserSnap?.exists()) {
         const refUser = refUserSnap.data() as UserProfile;
-        const refNewBalance = Number(refUser.coinBalance || 0) + commissionCoins;
-        const refNewLifetime = Number(refUser.lifetimeCoins || 0) + commissionCoins;
-        const refNewEarned = Number(refUser.referralEarningsCoins || 0) + commissionCoins;
+        const refNewBalance = safeNonNegInt(refUser.coinBalance) + commissionCoins;
+        const refNewLifetime = safeNonNegInt(refUser.lifetimeCoins) + commissionCoins;
+        const refNewEarned = safeNonNegInt(refUser.referralEarningsCoins) + commissionCoins;
 
         tx.update(doc(db, 'users', referrerUid), {
           coinBalance: refNewBalance,
@@ -732,9 +764,9 @@ export async function rejectWithdrawal(params: {
       if (!userSnap.exists()) throw new Error('User not found.');
       const user = userSnap.data() as UserProfile;
 
-      const returnCoins = Number(w.amountCoins);
-      const nextBalance = Number(user.coinBalance || 0) + returnCoins;
-      const nextLocked = Math.max(0, Number(user.lockedCoins || 0) - returnCoins);
+      const returnCoins = safeNonNegInt(w.amountCoins);
+      const nextBalance = safeNonNegInt(user.coinBalance) + returnCoins;
+      const nextLocked = Math.max(0, safeNonNegInt(user.lockedCoins) - returnCoins);
 
       tx.update(wRef, {
         status: 'rejected',
@@ -833,12 +865,17 @@ export async function createUserTaskWithCoins(params: {
         throw new Error(`Insufficient coins. Need ${totalCost} coins.`);
       }
 
-      const nextBalance = Number(current.coinBalance) - totalCost;
+      const nextBalance = safeNonNegInt(current.coinBalance) - totalCost;
+      if (nextBalance < 0) {
+        throw new Error(`Insufficient coins. Need ${totalCost} coins.`);
+      }
 
-      tx.update(userRef, {
-        coinBalance: nextBalance,
-        updatedAt: serverTimestamp(),
-      });
+      tx.update(
+        userRef,
+        buildSafeUserPatch(current, {
+          coinBalance: nextBalance,
+        })
+      );
 
       tx.set(taskRef, {
         creatorId: user.uid,
@@ -926,10 +963,12 @@ export async function createUserTaskWithPromoteWallet(params: {
 
       const nextPromoteRs = Math.round((availableRs - costRs) * 100) / 100;
 
-      tx.update(userRef, {
-        promoteBalanceRs: nextPromoteRs,
-        updatedAt: serverTimestamp(),
-      });
+      tx.update(
+        userRef,
+        buildSafeUserPatch(current, {
+          promoteBalanceRs: nextPromoteRs,
+        })
+      );
 
       tx.set(taskRef, {
         creatorId: user.uid,
@@ -1606,12 +1645,12 @@ export async function adminAdjustUserCoins(params: {
       if (!userSnap.exists()) throw new Error('User not found.');
       const user = userSnap.data() as UserProfile;
 
-      const nextBalance = Number(user.coinBalance || 0) + delta;
+      const nextBalance = safeNonNegInt(user.coinBalance) + delta;
       if (nextBalance < 0) throw new Error('Resulting coin balance cannot be negative.');
       const nextLifetime =
         delta > 0
-          ? Number(user.lifetimeCoins || 0) + delta
-          : Number(user.lifetimeCoins || 0);
+          ? safeNonNegInt(user.lifetimeCoins) + delta
+          : safeNonNegInt(user.lifetimeCoins);
 
       tx.update(userRef, {
         coinBalance: nextBalance,
@@ -2178,33 +2217,36 @@ export async function claimShortLinkWithKey(params: {
       if (uData.banned) throw new Error('Account is suspended.');
 
       const rewardCoins = Math.max(1, Math.trunc(Number(link.rewardCoins || 1)));
-      const currentBalance = Math.max(0, Math.trunc(Number(uData.coinBalance || 0)));
-      const currentLifetime = Math.max(0, Math.trunc(Number(uData.lifetimeCoins || 0)));
+      const currentBalance = safeNonNegInt(uData.coinBalance);
+      const currentLifetime = safeNonNegInt(uData.lifetimeCoins);
       const newBalance = currentBalance + rewardCoins;
       const newLifetime = currentLifetime + rewardCoins;
-      const safeName = (uData.displayName || uData.email?.split('@')[0] || 'Member').slice(0, 120);
+      const safeName = (
+        sanitizeText(uData.displayName || '', 120) ||
+        uData.email?.split('@')[0] ||
+        'Member'
+      ).slice(0, 120);
       const safePhoto = isSafeHttpUrl(uData.photoURL) ? uData.photoURL!.trim().slice(0, 950) : '';
+      const safeLinkTitle = sanitizeText(link.title || 'Complete Link', 160) || 'Complete Link';
 
-      tx.set(
-        claimRef,
-        {
-          linkId: link.id,
-          linkTitle: sanitizeText(link.title, 160),
-          userId: user.uid,
-          submittedKey: cleanKey.slice(0, 64),
-          rewardCoins,
-          credited: true,
-          claimedAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
-
-      tx.update(userRef, {
-        coinBalance: newBalance,
-        lifetimeCoins: newLifetime,
-        lastClaimedLinkId: link.id,
-        updatedAt: serverTimestamp(),
+      tx.set(claimRef, {
+        linkId: link.id,
+        linkTitle: safeLinkTitle,
+        userId: user.uid,
+        submittedKey: cleanKey.slice(0, 64),
+        rewardCoins,
+        credited: true,
+        claimedAt: serverTimestamp(),
       });
+
+      tx.update(
+        userRef,
+        buildSafeUserPatch(uData, {
+          coinBalance: newBalance,
+          lifetimeCoins: newLifetime,
+          lastClaimedLinkId: link.id,
+        })
+      );
 
       tx.set(ledgerRef, {
         userId: user.uid,
@@ -2212,7 +2254,7 @@ export async function claimShortLinkWithKey(params: {
         amountCoins: rewardCoins,
         balanceAfter: newBalance,
         refId: claimId,
-        note: `Complete Link reward: ${sanitizeText(link.title, 120)}`,
+        note: `Complete Link reward: ${safeLinkTitle.slice(0, 120)}`,
         createdAt: serverTimestamp(),
       });
 
@@ -2268,6 +2310,7 @@ export async function claimWatchAdReward(params: {
   const serverNowMs = await resolveFirestoreNowMs(uid);
   const dayIndex = getNepalDayIndex(serverNowMs);
   const cooldownMs = Math.max(10, Math.round(Number(economy.watchAdCooldownSec ?? 60))) * 1000;
+  const effectiveCooldownMs = Math.max(5000, cooldownMs - 3000);
   const dailySlots = Math.max(1, Math.round(Number(economy.watchAdDailySlots ?? 5)));
   const rewardCoins = Math.max(1, Math.round(Number(economy.watchAdRewardCoins ?? 10)));
 
@@ -2290,34 +2333,40 @@ export async function claimWatchAdReward(params: {
       const user = userSnap.data() as UserProfile;
       if (user.banned) throw new Error('Account is suspended.');
 
-      const lastAt = Number(user.lastWatchAdAtMs || 0);
-      if (lastAt > 0 && serverNowMs - lastAt < cooldownMs) {
-        const waitSec = Math.ceil((cooldownMs - (serverNowMs - lastAt)) / 1000);
+      const lastAt = Math.trunc(Number(user.lastWatchAdAtMs || 0));
+      if (lastAt > 0 && serverNowMs - lastAt < effectiveCooldownMs) {
+        const waitSec = Math.max(1, Math.ceil((cooldownMs - (serverNowMs - lastAt)) / 1000));
         throw new Error(`Please wait ${waitSec}s before watching the next ad.`);
       }
 
-      const prevDay = Math.trunc(Number(user.watchAdsDayIndex || 0));
-      const prevCount = prevDay === dayIndex ? Math.max(0, Math.trunc(Number(user.watchAdsTodayCount || 0))) : 0;
+      const prevDay = safeNonNegInt(user.watchAdsDayIndex);
+      const prevCount = prevDay === dayIndex ? safeNonNegInt(user.watchAdsTodayCount) : 0;
       if (prevCount >= dailySlots) {
         throw new Error(`Daily limit reached (${dailySlots}/${dailySlots} ads watched today).`);
       }
 
-      const currentBalance = Math.max(0, Math.trunc(Number(user.coinBalance || 0)));
-      const currentLifetime = Math.max(0, Math.trunc(Number(user.lifetimeCoins || 0)));
+      const currentBalance = safeNonNegInt(user.coinBalance);
+      const currentLifetime = safeNonNegInt(user.lifetimeCoins);
       const newBalance = currentBalance + rewardCoins;
       const newLifetime = currentLifetime + rewardCoins;
       const nextCount = prevCount + 1;
-      const safeName = (user.displayName || user.email?.split('@')[0] || 'Member').slice(0, 120);
+      const safeName = (
+        sanitizeText(user.displayName || '', 120) ||
+        user.email?.split('@')[0] ||
+        'Member'
+      ).slice(0, 120);
       const safePhoto = isSafeHttpUrl(user.photoURL) ? user.photoURL!.trim().slice(0, 950) : '';
 
-      tx.update(userRef, {
-        coinBalance: newBalance,
-        lifetimeCoins: newLifetime,
-        lastWatchAdAtMs: serverNowMs,
-        watchAdsDayIndex: dayIndex,
-        watchAdsTodayCount: nextCount,
-        updatedAt: serverTimestamp(),
-      });
+      tx.update(
+        userRef,
+        buildSafeUserPatch(user, {
+          coinBalance: newBalance,
+          lifetimeCoins: newLifetime,
+          lastWatchAdAtMs: Math.trunc(serverNowMs),
+          watchAdsDayIndex: dayIndex,
+          watchAdsTodayCount: nextCount,
+        })
+      );
 
       tx.set(ledgerRef, {
         userId: uid,
@@ -2364,8 +2413,8 @@ export async function claimWatchAdReward(params: {
         updatedAt: serverTimestamp(),
       });
     }
-  } catch {
-    // non-fatal
+  } catch (lbErr) {
+    console.warn('Post-watchad leaderboard sync warning:', lbErr);
   }
 
   return { rewardCoins: result.rewardCoins, todayCount: result.todayCount };
@@ -2401,9 +2450,8 @@ export async function claimTapChallengeReward(params: {
       const user = userSnap.data() as UserProfile;
       if (user.banned) throw new Error('Account is suspended.');
 
-      const prevDay = Math.trunc(Number(user.lastTapDayIndex || 0));
-      const prevCount =
-        prevDay === dayIndex ? Math.max(0, Math.trunc(Number(user.tapClaimsTodayCount || 0))) : 0;
+      const prevDay = safeNonNegInt(user.lastTapDayIndex);
+      const prevCount = prevDay === dayIndex ? safeNonNegInt(user.tapClaimsTodayCount) : 0;
 
       if (prevCount >= dailyLimit) {
         throw new Error(
@@ -2412,20 +2460,26 @@ export async function claimTapChallengeReward(params: {
       }
 
       const nextCount = prevCount + 1;
-      const currentBalance = Math.max(0, Math.trunc(Number(user.coinBalance || 0)));
-      const currentLifetime = Math.max(0, Math.trunc(Number(user.lifetimeCoins || 0)));
+      const currentBalance = safeNonNegInt(user.coinBalance);
+      const currentLifetime = safeNonNegInt(user.lifetimeCoins);
       const newBalance = currentBalance + rewardCoins;
       const newLifetime = currentLifetime + rewardCoins;
-      const safeName = (user.displayName || user.email?.split('@')[0] || 'Member').slice(0, 120);
+      const safeName = (
+        sanitizeText(user.displayName || '', 120) ||
+        user.email?.split('@')[0] ||
+        'Member'
+      ).slice(0, 120);
       const safePhoto = isSafeHttpUrl(user.photoURL) ? user.photoURL!.trim().slice(0, 950) : '';
 
-      tx.update(userRef, {
-        coinBalance: newBalance,
-        lifetimeCoins: newLifetime,
-        lastTapDayIndex: dayIndex,
-        tapClaimsTodayCount: nextCount,
-        updatedAt: serverTimestamp(),
-      });
+      tx.update(
+        userRef,
+        buildSafeUserPatch(user, {
+          coinBalance: newBalance,
+          lifetimeCoins: newLifetime,
+          lastTapDayIndex: dayIndex,
+          tapClaimsTodayCount: nextCount,
+        })
+      );
 
       tx.set(ledgerRef, {
         userId: uid,

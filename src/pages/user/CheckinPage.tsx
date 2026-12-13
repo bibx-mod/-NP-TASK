@@ -12,6 +12,7 @@ import {
   Volume2,
   VolumeX,
   X,
+  AlertTriangle,
 } from 'lucide-react';
 import { collection, getDocs, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { useAuth } from '../../contexts/AuthContext';
@@ -19,12 +20,17 @@ import { useI18n } from '../../contexts/I18nContext';
 import { useSettings } from '../../contexts/SettingsContext';
 import { useToast } from '../../contexts/ToastContext';
 import { db } from '../../lib/firebase';
-import { formatCountdown, getNepalDayIndex, msUntilNepalMidnight } from '../../lib/nepalTime';
+import {
+  formatCountdown,
+  getNepalDayIndex,
+  getSyncedNowMs,
+  msUntilNepalMidnight,
+} from '../../lib/nepalTime';
 import { DIRECT_LINKS, openDirectLinkNow } from '../../lib/directAds';
 import { setAdModalActive } from '../../lib/adNetworkLoader';
 import { VAST_SPOTS, fireTrackingUrls, resolveVastCandidates, type ParsedVastAd } from '../../lib/vastParser';
-import { formatCoins, isSafeHttpUrl } from '../../lib/utils';
-import { claimDailyCheckin } from '../../services/firestoreService';
+import { formatCoins, formatUserFacingError, isSafeHttpUrl } from '../../lib/utils';
+import { claimDailyCheckin, syncFirestoreClock } from '../../services/firestoreService';
 import { CheckinIllustration, CoinIcon } from '../../components/Illustrations';
 import type { AdItem, CheckinClaim } from '../../types/models';
 
@@ -35,8 +41,10 @@ export const CheckinPage: React.FC = () => {
   const { showToast } = useToast();
 
   const [claims, setClaims] = useState<CheckinClaim[]>([]);
+  const [nowMs, setNowMs] = useState(() => getSyncedNowMs());
   const [countdown, setCountdown] = useState(() => formatCountdown(msUntilNepalMidnight()));
   const [claiming, setClaiming] = useState(false);
+  const [claimError, setClaimError] = useState('');
   const [claimedReward, setClaimedReward] = useState<number | null>(null);
 
   // Check-in Ad Gate State
@@ -52,8 +60,15 @@ export const CheckinPage: React.FC = () => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
+    if (!profile?.uid) return;
+    void syncFirestoreClock(profile.uid).then((ms) => setNowMs(ms));
+  }, [profile?.uid]);
+
+  useEffect(() => {
     const timer = setInterval(() => {
-      setCountdown(formatCountdown(msUntilNepalMidnight()));
+      const synced = getSyncedNowMs();
+      setNowMs(synced);
+      setCountdown(formatCountdown(msUntilNepalMidnight(synced)));
     }, 1000);
     return () => clearInterval(timer);
   }, []);
@@ -77,7 +92,7 @@ export const CheckinPage: React.FC = () => {
     return () => unsub();
   }, [profile?.uid]);
 
-  const todayIndex = getNepalDayIndex();
+  const todayIndex = getNepalDayIndex(nowMs);
   const alreadyClaimedToday = (profile?.lastCheckinDay || 0) >= todayIndex;
   const currentStreak =
     (profile?.lastCheckinDay || 0) >= todayIndex - 1 ? Number(profile?.streakCount || 0) : 0;
@@ -88,15 +103,32 @@ export const CheckinPage: React.FC = () => {
     ? (Math.max(1, currentStreak) - 1) % cycleLen
     : currentStreak % cycleLen;
 
-  const executeCheckinClaim = async () => {
-    if (!profile?.uid) return;
+  const executeCheckinClaim = async (): Promise<boolean> => {
+    if (!profile?.uid) return false;
     setClaiming(true);
+    setClaimError('');
     try {
       const res = await claimDailyCheckin(profile.uid, checkin);
+      setNowMs(getSyncedNowMs());
       setClaimedReward(res.rewardCoins);
-      showToast(`Claimed +${res.rewardCoins} coins! Day ${res.streakDay} streak.`, 'success');
-    } catch (err: any) {
-      showToast(err?.message || 'Unable to claim check-in.', 'error');
+      showToast(
+        lang === 'ne'
+          ? `+${res.rewardCoins} सिक्का दाबी भयो! (दिन ${res.streakDay} स्ट्रिक)`
+          : `Claimed +${res.rewardCoins} coins! Day ${res.streakDay} streak.`,
+        'success'
+      );
+      return true;
+    } catch (err: unknown) {
+      const msg = formatUserFacingError(
+        err,
+        lang === 'ne'
+          ? 'दैनिक चेक-इन दाबी गर्न समस्या भयो।'
+          : 'Unable to claim check-in.',
+        lang
+      );
+      setClaimError(msg);
+      showToast(msg, 'error');
+      return false;
     } finally {
       setClaiming(false);
     }
@@ -230,12 +262,15 @@ export const CheckinPage: React.FC = () => {
       }
     }
     setAdModalOpen(false);
+    setClaimError('');
   };
 
   const handleFinishAdAndClaim = async () => {
     if (adCountdown > 0 || claiming) return;
-    closeAdModal();
-    await executeCheckinClaim();
+    const ok = await executeCheckinClaim();
+    if (ok) {
+      closeAdModal();
+    }
   };
 
   const elapsedPct =
@@ -511,6 +546,34 @@ export const CheckinPage: React.FC = () => {
               </div>
             )}
           </div>
+
+          {!adLoading && (adCountdown === 0 || Boolean(claimError)) && (
+            <div className="px-4 py-3.5 sm:px-6 bg-slate-900 border-t border-white/15 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0">
+              {claimError ? (
+                <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-rose-300">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{claimError}</span>
+                </div>
+              ) : (
+                <p className="text-xs sm:text-sm font-bold text-emerald-300">
+                  {lang === 'ne'
+                    ? 'विज्ञापन पूरा भयो! अब तल क्लिक गरी आजको चेक-इन बोनस लिनुहोस्।'
+                    : 'Verification complete! Tap below to claim today’s check-in bonus.'}
+                </p>
+              )}
+
+              <button
+                type="button"
+                data-no-direct-ad="true"
+                disabled={claiming}
+                onClick={() => void handleFinishAdAndClaim()}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-6 py-3 text-sm font-extrabold min-h-[48px] shadow-lg shadow-emerald-500/25 disabled:opacity-60 transition whitespace-nowrap"
+              >
+                <CoinIcon className="w-5 h-5" />
+                {claiming ? t('loading') : t('claimToday')}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
