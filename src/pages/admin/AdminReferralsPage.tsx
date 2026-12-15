@@ -18,7 +18,7 @@ import type { ReferralRecord, UserProfile } from '../../types/models';
 
 export const AdminReferralsPage: React.FC = () => {
   const { firebaseUser } = useAuth();
-  const { app } = useSettings();
+  const { app, economy } = useSettings();
   const { showToast } = useToast();
 
   const [referrals, setReferrals] = useState<ReferralRecord[]>([]);
@@ -29,6 +29,9 @@ export const AdminReferralsPage: React.FC = () => {
     app.customReferralMode || 'append_code'
   );
   const [savingLink, setSavingLink] = useState(false);
+
+  const joinBonus = Number(economy.referralJoinBonusCoins ?? 200);
+  const commissionPct = Number(economy.referralCommissionPercent ?? 5);
 
   useEffect(() => {
     setCustomUrl(app.customReferralUrl || '');
@@ -110,13 +113,29 @@ export const AdminReferralsPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
-          Referral Network &amp; Link Settings
-        </h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Customize the invite link shared by users and track verified referral commissions.
-        </p>
+      <div className="flex items-start justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+            Referral Network &amp; Link Settings
+          </h1>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            Customize the invite link shared by users and track verified referral commissions.
+          </p>
+        </div>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 px-3.5 py-2 text-xs">
+            <span className="text-slate-500 dark:text-slate-400">Join Bonus: </span>
+            <strong className="font-mono-num text-amber-700 dark:text-amber-300">
+              +{formatCoins(joinBonus)} Coins
+            </strong>
+          </div>
+          <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 px-3.5 py-2 text-xs">
+            <span className="text-slate-500 dark:text-slate-400">Lifetime Commission: </span>
+            <strong className="font-mono-num text-emerald-700 dark:text-emerald-300">
+              {commissionPct}%
+            </strong>
+          </div>
+        </div>
       </div>
 
       {/* Admin-Editable Referral Link Card */}

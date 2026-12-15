@@ -497,7 +497,10 @@ export async function requestWithdrawal(params: {
   economy: EconomySettings;
 }): Promise<string> {
   const { uid, payoutMethod = 'esewa', esewaNumber, esewaName, amountCoins, economy } = params;
-  const methodLabel = payoutMethod === 'khalti' ? 'Khalti' : 'eSewa';
+  if (payoutMethod === 'khalti') {
+    throw new Error('Khalti withdrawals are coming soon. Please use eSewa for now.');
+  }
+  const methodLabel = 'eSewa';
   const cleanNumber = sanitizeText(esewaNumber, 32);
   const cleanName = sanitizeText(esewaName, 120);
   const coins = Math.floor(amountCoins);
@@ -616,7 +619,7 @@ export async function approveWithdrawal(params: {
       const user = userSnap.data() as UserProfile;
 
       const referrerUid = user.referredBy || '';
-      const commissionPct = Math.max(0, Number(economy.referralCommissionPercent ?? 10));
+      const commissionPct = Math.max(0, Number(economy.referralCommissionPercent ?? 5));
       const commissionCoins =
         referrerUid && commissionPct > 0
           ? Math.floor(Number(w.amountCoins) * (commissionPct / 100))
@@ -1579,42 +1582,128 @@ export async function rejectOrRefundUserTask(params: {
 export async function applyReferralCode(
   user: UserProfile,
   codeInput: string
-): Promise<void> {
+): Promise<{ bonusCoins: number }> {
   const code = codeInput.trim().toUpperCase();
   if (!code || code.length < 4) throw new Error('Enter a valid referral code.');
   if (user.referredBy) throw new Error('You have already applied a referral code.');
   if (code === user.referralCode) throw new Error('You cannot refer yourself.');
 
   try {
-    const codeSnap = await getDoc(doc(db, 'referralCodes', code));
+    const [codeSnap, econSnap] = await Promise.all([
+      getDoc(doc(db, 'referralCodes', code)),
+      getDoc(doc(db, 'settings', 'economy')),
+    ]);
     if (!codeSnap.exists()) throw new Error('Referral code not found.');
     const ownerUid = codeSnap.data().ownerUid as string;
     if (ownerUid === user.uid) throw new Error('You cannot refer yourself.');
 
+    const rawBonus = econSnap.exists() ? econSnap.data()?.referralJoinBonusCoins : undefined;
+    const bonusCoins =
+      typeof rawBonus === 'number' && Number.isFinite(rawBonus) && rawBonus >= 0
+        ? Math.trunc(rawBonus)
+        : 200;
+
+    const userRef = doc(db, 'users', user.uid);
+    const referralRef = doc(db, 'referrals', user.uid);
+    const lbRef = doc(db, 'leaderboard', user.uid);
+    const ledgerRef = doc(collection(db, 'ledger'));
+
+    let result = {
+      bonusCoins,
+      newLifetime: safeNonNegInt(user.lifetimeCoins) + bonusCoins,
+      safeName: sanitizeText(user.displayName || '', 120) || 'Member',
+      safePhoto: isSafeHttpUrl(user.photoURL) ? user.photoURL!.trim().slice(0, 950) : '',
+    };
+
     await runTransaction(db, async (tx) => {
-      const userRef = doc(db, 'users', user.uid);
-      const userSnap = await tx.get(userRef);
+      const [userSnap, existingRefSnap] = await Promise.all([
+        tx.get(userRef),
+        tx.get(referralRef),
+      ]);
       if (!userSnap.exists()) throw new Error('User profile missing.');
-      if (userSnap.data().referredBy) throw new Error('Referral already applied.');
+      const uData = userSnap.data() as UserProfile;
+      if (uData.referredBy || existingRefSnap.exists()) {
+        throw new Error('Referral already applied.');
+      }
 
-      tx.update(userRef, {
-        referredBy: ownerUid,
-        referredByCode: code,
-        updatedAt: serverTimestamp(),
-      });
+      const newBalance = safeNonNegInt(uData.coinBalance) + bonusCoins;
+      const newLifetime = safeNonNegInt(uData.lifetimeCoins) + bonusCoins;
+      const safeName = (
+        sanitizeText(uData.displayName || '', 120) ||
+        uData.email?.split('@')[0] ||
+        'Member'
+      ).slice(0, 120);
+      const safePhoto = isSafeHttpUrl(uData.photoURL) ? uData.photoURL!.trim().slice(0, 950) : '';
 
-      tx.set(doc(db, 'referrals', user.uid), {
+      tx.update(
+        userRef,
+        buildSafeUserPatch(uData, {
+          referredBy: ownerUid,
+          referredByCode: code,
+          coinBalance: newBalance,
+          lifetimeCoins: newLifetime,
+        })
+      );
+
+      tx.set(referralRef, {
         referrerId: ownerUid,
         referredUserId: user.uid,
-        referredUserName: user.displayName,
+        referredUserName: safeName,
         referralCode: code,
         totalCommissionCoins: 0,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+
+      if (bonusCoins > 0) {
+        tx.set(ledgerRef, {
+          userId: user.uid,
+          type: 'referral_bonus',
+          amountCoins: bonusCoins,
+          balanceAfter: newBalance,
+          refId: code,
+          note: `Referral welcome bonus (Code: ${code})`,
+          createdAt: serverTimestamp(),
+        });
+      }
+
+      result = { bonusCoins, newLifetime, safeName, safePhoto };
     });
+
+    // Post-commit leaderboard sync
+    try {
+      const lbSnap = await getDoc(lbRef);
+      if (lbSnap.exists()) {
+        await updateDoc(lbRef, {
+          displayName: result.safeName,
+          maskedName: maskDisplayName(result.safeName),
+          photoURL: result.safePhoto,
+          lifetimeCoins: result.newLifetime,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(lbRef, {
+          uid: user.uid,
+          displayName: result.safeName,
+          maskedName: maskDisplayName(result.safeName),
+          photoURL: result.safePhoto,
+          lifetimeCoins: result.newLifetime,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch {
+      // non-fatal
+    }
+
+    return { bonusCoins: result.bonusCoins };
   } catch (err) {
-    if (err instanceof Error && (err.message.includes('already') || err.message.includes('yourself') || err.message.includes('not found') || err.message.includes('valid'))) {
+    if (
+      err instanceof Error &&
+      (err.message.includes('already') ||
+        err.message.includes('yourself') ||
+        err.message.includes('not found') ||
+        err.message.includes('valid'))
+    ) {
       throw err;
     }
     handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}`);

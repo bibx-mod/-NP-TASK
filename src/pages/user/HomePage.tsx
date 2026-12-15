@@ -7,13 +7,12 @@ import {
   CheckSquare,
   ChevronRight,
   ExternalLink,
+  Gift,
   Hand,
   Link2,
   ListChecks,
   Megaphone,
-  MessageCircle,
   Play,
-  PlusCircle,
   Trophy,
   Users,
 } from 'lucide-react';
@@ -28,18 +27,12 @@ import { useI18n } from '../../contexts/I18nContext';
 import { useSettings } from '../../contexts/SettingsContext';
 import { db } from '../../lib/firebase';
 import { getNepalDayIndex } from '../../lib/nepalTime';
-import {
-  formatCoins,
-  formatRemainingTime,
-  formatTimestamp,
-  isSafeAssetUrl,
-  isSafeHttpUrl,
-} from '../../lib/utils';
+import { formatCoins, formatTimestamp, isSafeAssetUrl, isSafeHttpUrl } from '../../lib/utils';
 import { AdCarousel } from '../../components/AdCarousel';
 import { BannerAdWidget } from '../../components/BannerAdWidget';
 import { triggerVideoAdNow } from '../../components/AutoVideoAds';
-import { CoinIcon } from '../../components/Illustrations';
-import type { TaskItem, TaskSubmission, UserTask } from '../../types/models';
+import { CoinIcon, WhatsAppLogo } from '../../components/Illustrations';
+import type { TaskItem, TaskSubmission } from '../../types/models';
 
 type HomeTaskTab = 'available' | 'completed';
 
@@ -58,7 +51,6 @@ export const HomePage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<HomeTaskTab>('available');
   const [tiktokTaskDoc, setTiktokTaskDoc] = useState<TaskItem | null>(null);
   const [adminTasks, setAdminTasks] = useState<TaskItem[]>([]);
-  const [userTasks, setUserTasks] = useState<UserTask[]>([]);
   const [submissions, setSubmissions] = useState<TaskSubmission[]>([]);
 
   useEffect(() => {
@@ -87,23 +79,9 @@ export const HomePage: React.FC = () => {
       () => setAdminTasks([])
     );
 
-    const q2 = query(collection(db, 'userTasks'), where('status', '==', 'active'));
-    const unsub2 = onSnapshot(
-      q2,
-      (snap) => {
-        const now = Date.now();
-        const rows = snap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as Omit<UserTask, 'id'>) }))
-          .filter((u) => !u.expiresAtMs || u.expiresAtMs > now);
-        setUserTasks(rows);
-      },
-      () => setUserTasks([])
-    );
-
     return () => {
       unsubSys();
       unsub1();
-      unsub2();
     };
   }, []);
 
@@ -158,38 +136,19 @@ export const HomePage: React.FC = () => {
       (item.repeatable || !approvedTaskIds.has(item.id))
   );
 
-  const visibleUserTasks = userTasks.filter(
-    (item) =>
-      item.completedCount < item.maxCompletions &&
-      !pendingTaskIds.has(item.id) &&
-      !approvedTaskIds.has(item.id)
-  );
-
   const combinedOfficialTasks = [
     ...(showActiveTiktok && activeTiktok ? [activeTiktok] : []),
     ...visibleAdminTasks,
   ].sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0));
 
-  const availableFeed = [
-    ...combinedOfficialTasks.map((item) => ({
-      id: item.id,
-      title: item.title,
-      summary: item.description || item.instructions.split('\n')[0] || 'Click start task',
-      rewardCoins: item.id === SYSTEM_TIKTOK_TASK_ID ? FIXED_TIKTOK_REWARD_COINS : item.rewardCoins,
-      category: item.category,
-      iconUrl: item.iconUrl,
-      expiresAtMs: undefined as number | undefined,
-    })),
-    ...visibleUserTasks.map((item) => ({
-      id: `ut_${item.id}`,
-      title: item.title,
-      summary: item.instructions.split('\n')[0] || 'Create a new account and follow instructions',
-      rewardCoins: item.rewardCoins,
-      category: item.category,
-      iconUrl: undefined as string | undefined,
-      expiresAtMs: item.expiresAtMs,
-    })),
-  ];
+  const availableFeed = combinedOfficialTasks.map((item) => ({
+    id: item.id,
+    title: item.title,
+    summary: item.description || item.instructions.split('\n')[0] || 'Click start task',
+    rewardCoins: item.id === SYSTEM_TIKTOK_TASK_ID ? FIXED_TIKTOK_REWARD_COINS : item.rewardCoins,
+    category: item.category,
+    iconUrl: item.iconUrl,
+  }));
 
   const whatsappUrl = (app.whatsappUrl || '').trim();
   const hasWhatsapp = Boolean(whatsappUrl && isSafeHttpUrl(whatsappUrl));
@@ -202,15 +161,59 @@ export const HomePage: React.FC = () => {
   const watchAdSlots = Number(economy.watchAdDailySlots ?? 5);
   const tapReward = Number(economy.tapChallengeRewardCoins ?? 25);
   const tapTarget = Number(economy.tapChallengeTargetTaps ?? 50);
+  const joinBonus = Number(economy.referralJoinBonusCoins ?? 200);
+  const refPct = Number(economy.referralCommissionPercent ?? 5);
+  const firstName = (profile?.displayName || 'Friend').split(' ')[0];
 
   return (
     <div className="space-y-5">
+      {/* Clean Editorial Welcome Header */}
+      <section className="rounded-3xl bg-gradient-to-br from-[#071434] via-[#0B2259] to-[#003893] text-white p-5 sm:p-6 shadow-sm relative overflow-hidden">
+        <div className="pointer-events-none absolute -right-12 -top-12 w-40 h-40 rounded-full bg-amber-400/15 blur-2xl" />
+        <div className="relative z-10 flex items-center justify-between gap-4 flex-wrap">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-widest text-amber-300">
+              {lang === 'ne' ? 'दैनिक कमाई ड्यासबोर्ड' : 'Daily Rewards Dashboard'}
+            </p>
+            <h1 className="font-display text-xl sm:text-2xl font-extrabold tracking-tight mt-0.5">
+              {lang === 'ne' ? `नमस्ते, ${firstName}` : `Namaste, ${firstName}`}
+            </h1>
+          </div>
+          <Link
+            to="/referrals"
+            className="inline-flex items-center gap-2 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 backdrop-blur-xs px-3.5 py-2 text-xs font-extrabold transition"
+          >
+            <Gift className="w-4 h-4 text-[#F5B301] shrink-0" />
+            <span>
+              {lang === 'ne'
+                ? `रेफर: +${joinBonus} र ${refPct}% आजीवन`
+                : `Invite: +${joinBonus} & ${refPct}% Life`}
+            </span>
+          </Link>
+        </div>
+
+        {!profile?.referredBy && (
+          <Link
+            to="/referrals"
+            className="relative z-10 mt-4 flex items-center justify-between gap-3 rounded-2xl bg-amber-400/15 hover:bg-amber-400/20 border border-amber-300/35 px-4 py-2.5 text-xs transition"
+          >
+            <span className="font-semibold text-amber-100">
+              {lang === 'ne'
+                ? `रेफरल कोड छ? कोड हालेर तुरुन्तै +${joinBonus} सिक्का पाउनुहोस्`
+                : `Got a referral code? Enter it now to claim +${joinBonus} Coins instantly`}
+            </span>
+            <span className="font-extrabold text-amber-300 shrink-0 inline-flex items-center gap-0.5">
+              Claim
+              <ChevronRight className="w-3.5 h-3.5" />
+            </span>
+          </Link>
+        )}
+      </section>
+
       {/* 1. Official WhatsApp Channel Green Card */}
       <section className="rounded-3xl border-2 border-[#25D366]/80 bg-white dark:bg-slate-900 p-4 sm:p-5 flex items-center justify-between gap-3.5 shadow-xs">
         <div className="flex items-center gap-3.5 min-w-0">
-          <div className="w-12 h-12 rounded-full bg-[#25D366] text-white flex items-center justify-center shrink-0 shadow-sm">
-            <MessageCircle className="w-6 h-6" />
-          </div>
+          <WhatsAppLogo className="w-12 h-12 shrink-0 drop-shadow-xs" />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-xs font-extrabold text-[#16A34A] dark:text-emerald-400">
@@ -222,7 +225,7 @@ export const HomePage: React.FC = () => {
               <BadgeCheck className="w-4 h-4 text-[#25D366] shrink-0" />
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 leading-snug line-clamp-2">
-              Join immediately for daily new tasks, promo codes &amp; payment proofs!
+              Join immediately for daily new tasks, announcements &amp; payout updates!
             </p>
           </div>
         </div>
@@ -234,6 +237,7 @@ export const HomePage: React.FC = () => {
             rel="noopener noreferrer"
             className="shrink-0 inline-flex items-center gap-1.5 rounded-2xl bg-[#25D366] hover:bg-emerald-600 text-white px-4 py-2.5 text-xs sm:text-sm font-extrabold shadow-xs transition min-h-[42px] whitespace-nowrap"
           >
+            <WhatsAppLogo variant="glyph" className="w-4 h-4 shrink-0" />
             <span>Join</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </a>
@@ -242,6 +246,7 @@ export const HomePage: React.FC = () => {
             to="/messages"
             className="shrink-0 inline-flex items-center gap-1.5 rounded-2xl bg-[#25D366] hover:bg-emerald-600 text-white px-4 py-2.5 text-xs sm:text-sm font-extrabold shadow-xs transition min-h-[42px] whitespace-nowrap"
           >
+            <WhatsAppLogo variant="glyph" className="w-4 h-4 shrink-0" />
             <span>Support</span>
             <ChevronRight className="w-4 h-4" />
           </Link>
@@ -330,58 +335,50 @@ export const HomePage: React.FC = () => {
           </div>
         ) : (
           <div className="space-y-3">
-            {availableFeed.slice(0, 8).map((item) => {
-              const timeLeft = formatRemainingTime(item.expiresAtMs, lang);
-              return (
-                <Link
-                  key={item.id}
-                  to={`/tasks/${item.id}`}
-                  className="np-card-hover block rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs hover:border-amber-400 dark:hover:border-amber-600"
-                >
-                  <div className="flex items-center justify-between gap-3.5">
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      {item.iconUrl && isSafeAssetUrl(item.iconUrl) ? (
-                        <img
-                          src={item.iconUrl}
-                          alt={item.title}
-                          referrerPolicy="no-referrer"
-                          className="w-14 h-14 rounded-2xl object-cover shrink-0 border border-slate-200 dark:border-slate-700 shadow-2xs"
-                        />
-                      ) : (
-                        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#071434] to-[#003893] text-amber-300 flex items-center justify-center shrink-0 shadow-2xs">
-                          <CheckSquare className="w-6 h-6" />
-                        </div>
-                      )}
-
-                      <div className="min-w-0">
-                        <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
-                          {item.title}
-                        </h3>
-                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-snug">
-                          {item.summary}
-                        </p>
-                        {timeLeft && (
-                          <p className="mt-1 text-[11px] font-mono-num font-bold text-amber-700 dark:text-amber-300">
-                            {timeLeft}
-                          </p>
-                        )}
+            {availableFeed.slice(0, 8).map((item) => (
+              <Link
+                key={item.id}
+                to={`/tasks/${item.id}`}
+                className="np-card-hover block rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs hover:border-amber-400 dark:hover:border-amber-600"
+              >
+                <div className="flex items-center justify-between gap-3.5">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    {item.iconUrl && isSafeAssetUrl(item.iconUrl) ? (
+                      <img
+                        src={item.iconUrl}
+                        alt={item.title}
+                        referrerPolicy="no-referrer"
+                        className="w-14 h-14 rounded-2xl object-cover shrink-0 border border-slate-200 dark:border-slate-700 shadow-2xs"
+                      />
+                    ) : (
+                      <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#071434] to-[#003893] text-amber-300 flex items-center justify-center shrink-0 shadow-2xs">
+                        <CheckSquare className="w-6 h-6" />
                       </div>
-                    </div>
+                    )}
 
-                    <div className="shrink-0 flex flex-col items-end gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/90 dark:border-amber-800/60 px-2.5 py-1 font-mono-num text-xs font-extrabold text-amber-700 dark:text-amber-300">
-                        <CoinIcon className="w-3.5 h-3.5" />
-                        +{formatCoins(item.rewardCoins)}
-                      </span>
-                      <span className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-[#FF7A00] to-[#F97316] text-white px-3.5 py-1.5 text-xs font-extrabold shadow-xs whitespace-nowrap">
-                        Start
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </span>
+                    <div className="min-w-0">
+                      <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
+                        {item.title}
+                      </h3>
+                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-snug">
+                        {item.summary}
+                      </p>
                     </div>
                   </div>
-                </Link>
-              );
-            })}
+
+                  <div className="shrink-0 flex flex-col items-end gap-2">
+                    <span className="inline-flex items-center gap-1 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/90 dark:border-amber-800/60 px-2.5 py-1 font-mono-num text-xs font-extrabold text-amber-700 dark:text-amber-300">
+                      <CoinIcon className="w-3.5 h-3.5" />
+                      +{formatCoins(item.rewardCoins)}
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-[#FF7A00] to-[#F97316] text-white px-3.5 py-1.5 text-xs font-extrabold shadow-xs whitespace-nowrap">
+                      Start
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
+                </div>
+              </Link>
+            ))}
 
             {availableFeed.length > 8 && (
               <div className="text-center pt-1">
@@ -454,10 +451,10 @@ export const HomePage: React.FC = () => {
         </div>
       )}
 
-      {/* 4. Earn More & Quick Activities Grid */}
+      {/* 4. Earn More Quick Activities Grid */}
       <section className="space-y-3 pt-1">
         <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          More Ways to Earn &amp; Promote
+          More Ways to Earn
         </h2>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <Link
@@ -529,40 +526,6 @@ export const HomePage: React.FC = () => {
           </Link>
 
           <Link
-            to="/create-task"
-            className="np-card-hover rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex items-center gap-3 shadow-xs"
-          >
-            <div className="w-10 h-10 rounded-xl bg-orange-50 dark:bg-orange-950/50 text-[#FF7A00] flex items-center justify-center shrink-0">
-              <PlusCircle className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
-                Promote Task
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                Boost your links
-              </p>
-            </div>
-          </Link>
-
-          <Link
-            to="/wallet?tab=deposit"
-            className="np-card-hover rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-white dark:bg-slate-900 p-4 flex items-center gap-3 shadow-xs"
-          >
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 flex items-center justify-center shrink-0">
-              <PlusCircle className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
-                Deposit Wallet
-              </p>
-              <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-mono-num font-bold truncate">
-                Rs {Number(profile?.promoteBalanceRs || 0).toFixed(0)} · eSewa/Khalti
-              </p>
-            </div>
-          </Link>
-
-          <Link
             to="/referrals"
             className="np-card-hover rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex items-center gap-3 shadow-xs"
           >
@@ -573,8 +536,25 @@ export const HomePage: React.FC = () => {
               <p className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
                 Invite &amp; Earn
               </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num truncate">
+                +{joinBonus} · {refPct}% life
+              </p>
+            </div>
+          </Link>
+
+          <Link
+            to="/leaderboard"
+            className="np-card-hover rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex items-center gap-3 shadow-xs"
+          >
+            <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <Trophy className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                Leaderboard
+              </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                {economy.referralCommissionPercent}% lifetime
+                Top monthly earners
               </p>
             </div>
           </Link>

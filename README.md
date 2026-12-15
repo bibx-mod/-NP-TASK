@@ -1,6 +1,6 @@
-# Np Task — Nepali Task-Earning & Promote PWA
+# Np Task — Nepali Task-Earning PWA
 
-**Np Task** is a bilingual (**English / नेपाली**) installable Progressive Web App built for Nepal. Users complete verified tasks, watch rewarded video ads, play the Tap Challenge, maintain Nepal Time (UTC+5:45) daily check-in streaks, invite friends for lifetime referral commissions, deposit NPR to their Promote Wallet via eSewa / Khalti QR to promote links, and withdraw earnings directly to **eSewa** or **Khalti**.
+**Np Task** is a bilingual (**English / नेपाली**) installable Progressive Web App built for Nepal. Users complete verified tasks, watch rewarded video ads, play the Tap Challenge, maintain Nepal Time (UTC+5:45) daily check-in streaks, invite friends for lifetime referral commissions, and withdraw earnings directly to **eSewa** or **Khalti**.
 
 ---
 
@@ -57,7 +57,7 @@ git push -u origin main --force
 ## 3. Admin Typography & Customization
 
 - Sign in as an Admin and open **Admin → Settings → Branding & Links**.
-- Switch live between **8 curated free online Google Fonts** (*Plus Jakarta Sans, Outfit, Manrope, DM Sans, Bricolage Grotesque, Poppins, Mukta, Hind*) with instant English & नेपाली preview for all users.
+- Switch live between **10 curated free online Google Fonts** (*Sora + Lexend, Bricolage Grotesque, Urbanist, Outfit, Plus Jakarta Sans, Manrope, DM Sans, Poppins, Mukta, Hind*) with instant English & नेपाली preview for all users.
 
 ---
 

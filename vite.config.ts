@@ -26,7 +26,7 @@ export default defineConfig(() => {
           name: 'Np Task — Complete Tasks, Earn Rewards',
           short_name: 'Np Task',
           description:
-            'Complete verified tasks, earn coins, promote links, maintain daily streaks, and withdraw real NPR to eSewa.',
+            'Complete verified tasks, earn coins, watch ads, maintain daily streaks, and withdraw real NPR to eSewa & Khalti.',
           theme_color: '#040B24',
           background_color: '#040B24',
           display: 'standalone',

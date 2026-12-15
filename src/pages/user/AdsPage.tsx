@@ -406,7 +406,7 @@ export const AdsPage: React.FC = () => {
 
       const canvasFont =
         getComputedStyle(document.documentElement).getPropertyValue('--app-font-family').trim() ||
-        '"Plus Jakarta Sans", "Noto Sans Devanagari", system-ui, sans-serif';
+        '"Lexend", "Mukta", "Noto Sans Devanagari", system-ui, sans-serif';
 
       ctx.fillStyle = 'rgba(245, 179, 1, 0.18)';
       ctx.beginPath();

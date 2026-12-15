@@ -43,7 +43,6 @@ const TasksPage = lazyWithRetry(() => import('./pages/user/TasksPage').then((m) 
 const CompleteLinksPage = lazyWithRetry(() => import('./pages/user/CompleteLinksPage').then((m) => ({ default: m.CompleteLinksPage })));
 const TaskDetailPage = lazyWithRetry(() => import('./pages/user/TaskDetailPage').then((m) => ({ default: m.TaskDetailPage })));
 const SubmissionsPage = lazyWithRetry(() => import('./pages/user/SubmissionsPage').then((m) => ({ default: m.SubmissionsPage })));
-const CreateTaskPage = lazyWithRetry(() => import('./pages/user/CreateTaskPage').then((m) => ({ default: m.CreateTaskPage })));
 const CheckinPage = lazyWithRetry(() => import('./pages/user/CheckinPage').then((m) => ({ default: m.CheckinPage })));
 const WalletPage = lazyWithRetry(() => import('./pages/user/WalletPage').then((m) => ({ default: m.WalletPage })));
 const WithdrawPage = lazyWithRetry(() => import('./pages/user/WithdrawPage').then((m) => ({ default: m.WithdrawPage })));
@@ -62,9 +61,6 @@ const AdminDashboardPage = lazyWithRetry(() => import('./pages/admin/AdminDashbo
 const AdminProofsPage = lazyWithRetry(() => import('./pages/admin/AdminProofsPage').then((m) => ({ default: m.AdminProofsPage })));
 const AdminTasksPage = lazyWithRetry(() => import('./pages/admin/AdminTasksPage').then((m) => ({ default: m.AdminTasksPage })));
 const AdminCompleteLinksPage = lazyWithRetry(() => import('./pages/admin/AdminCompleteLinksPage').then((m) => ({ default: m.AdminCompleteLinksPage })));
-const AdminPromotePage = lazyWithRetry(() => import('./pages/admin/AdminPromotePage').then((m) => ({ default: m.AdminPromotePage })));
-const AdminUserTasksPage = lazyWithRetry(() => import('./pages/admin/AdminUserTasksPage').then((m) => ({ default: m.AdminUserTasksPage })));
-const AdminPaymentsPage = lazyWithRetry(() => import('./pages/admin/AdminPaymentsPage').then((m) => ({ default: m.AdminPaymentsPage })));
 const AdminWithdrawalsPage = lazyWithRetry(() => import('./pages/admin/AdminWithdrawalsPage').then((m) => ({ default: m.AdminWithdrawalsPage })));
 const AdminAdsPage = lazyWithRetry(() => import('./pages/admin/AdminAdsPage').then((m) => ({ default: m.AdminAdsPage })));
 const AdminUsersPage = lazyWithRetry(() => import('./pages/admin/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })));
@@ -164,7 +160,7 @@ const AppRoutes: React.FC = () => {
             <Route path="complete-links" element={<CompleteLinksPage />} />
             <Route path="tasks/:taskId" element={<TaskDetailPage />} />
             <Route path="submissions" element={<SubmissionsPage />} />
-            <Route path="create-task" element={<CreateTaskPage />} />
+            <Route path="create-task" element={<Navigate to="/" replace />} />
             <Route path="checkin" element={<CheckinPage />} />
             <Route path="wallet" element={<WalletPage />} />
             <Route path="withdraw" element={<WithdrawPage />} />
@@ -188,9 +184,9 @@ const AppRoutes: React.FC = () => {
             <Route path="proofs" element={<AdminProofsPage />} />
             <Route path="tasks" element={<AdminTasksPage />} />
             <Route path="complete-links" element={<AdminCompleteLinksPage />} />
-            <Route path="promote" element={<AdminPromotePage />} />
-            <Route path="user-tasks" element={<AdminUserTasksPage />} />
-            <Route path="payments" element={<AdminPaymentsPage />} />
+            <Route path="promote" element={<Navigate to="/admin" replace />} />
+            <Route path="user-tasks" element={<Navigate to="/admin" replace />} />
+            <Route path="payments" element={<Navigate to="/admin" replace />} />
             <Route path="withdrawals" element={<AdminWithdrawalsPage />} />
             <Route path="ads" element={<AdminAdsPage />} />
             <Route path="users" element={<AdminUsersPage />} />

@@ -40,7 +40,7 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
 
     // Auth & Onboarding
     welcomeTitle: 'Complete Tasks, Earn Coins, Withdraw to eSewa',
-    welcomeSub: 'A transparent Nepali rewards & promotion app built for mobile.',
+    welcomeSub: 'A transparent Nepali rewards & earning app built for mobile.',
     continueGoogle: 'Continue with Google',
     signingIn: 'Signing in...',
     termsGateTitle: 'Terms & Conditions Agreement',
@@ -74,7 +74,7 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
     equivalentValue: 'Equivalent Value',
     lockedInWithdraw: 'Locked in Withdrawal',
     lifetimeEarned: 'Lifetime Coins',
-    quickActions: 'Explore & Promote',
+    quickActions: 'Explore & Earn',
     dailyStreak: 'Daily Streak',
     claimToday: 'Claim Today',
     claimedToday: 'Claimed Today',
@@ -143,8 +143,8 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
     ledgerEmptyDesc: 'Complete tasks or claim your daily check-in to start earning coins.',
 
     // Referrals
-    referralTitle: 'Invite & Earn 10% Lifetime',
-    referralSub: 'Earn a lifetime commission every time your referred friend completes an eSewa withdrawal.',
+    referralTitle: 'Invite Friends · +200 Coins & 5% Lifetime',
+    referralSub: 'Friends & subscribers receive +200 Coins immediately on join, and you earn 5% lifetime commission on their withdrawals.',
     yourReferralCode: 'Your Referral Code',
     yourReferralLink: 'Shareable Invite Link',
     haveReferralCode: 'Have a referral code?',
@@ -212,7 +212,7 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
 
     // Auth & Onboarding
     welcomeTitle: 'कार्य पूरा गर्नुहोस्, सिक्का कमाउनुहोस्, eSewa मा निकाल्नुहोस्',
-    welcomeSub: 'नेपाली मोबाइल प्रयोगकर्ताका लागि भरपर्दो कार्य-कमाई र प्रचार प्लेटफर्म।',
+    welcomeSub: 'नेपाली मोबाइल प्रयोगकर्ताका लागि भरपर्दो कार्य-कमाई प्लेटफर्म।',
     continueGoogle: 'Google बाट लगइन गर्नुहोस्',
     signingIn: 'लगइन हुँदैछ...',
     termsGateTitle: 'नियम तथा सर्तहरू',
@@ -246,7 +246,7 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
     equivalentValue: 'बराबर रकम',
     lockedInWithdraw: 'निकासीमा रोक्का',
     lifetimeEarned: 'कुल कमाएको सिक्का',
-    quickActions: 'प्रचार र थप सेवाहरू',
+    quickActions: 'थप कमाउने तरिकाहरू',
     dailyStreak: 'दैनिक स्ट्रीक',
     claimToday: 'आजको बोनस लिनुहोस्',
     claimedToday: 'आज लिइसकियो',
@@ -315,8 +315,8 @@ export const translations: Record<LanguageCode, Record<string, string>> = {
     ledgerEmptyDesc: 'सिक्का कमाउन कार्य पूरा गर्नुहोस् वा दैनिक चेक-इन गर्नुहोस्।',
 
     // Referrals
-    referralTitle: 'साथी बोलाउनुहोस्, १०% आजीवन कमाउनुहोस्',
-    referralSub: 'तपाईंले रेफर गरेको साथीको हरेक सफल eSewa निकासीमा १०% बोनस पाउनुहोस्।',
+    referralTitle: 'साथी बोलाउनुहोस् · +२०० सिक्का र ५% आजीवन',
+    referralSub: 'तपाईंको लिङ्क वा कोडबाट जोडिनेले तुरुन्तै +२०० सिक्का पाउँछन् र तपाईंले आजीवन ५% कमिसन पाउनुहुन्छ।',
     yourReferralCode: 'तपाईंको रेफरल कोड',
     yourReferralLink: 'सेयर गर्ने लिङ्क',
     haveReferralCode: 'रेफरल कोड छ?',

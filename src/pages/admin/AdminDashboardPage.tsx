@@ -6,8 +6,6 @@ import {
   CheckSquare,
   ClipboardCheck,
   Coins,
-  CreditCard,
-  FolderKanban,
   Megaphone,
   Users,
   Wallet,
@@ -21,11 +19,9 @@ import { CardSkeleton } from '../../components/Skeletons';
 import type {
   AdItem,
   LedgerEntry,
-  PaymentProof,
   TaskItem,
   TaskSubmission,
   UserProfile,
-  UserTask,
   WithdrawalRequest,
 } from '../../types/models';
 
@@ -36,8 +32,6 @@ export const AdminDashboardPage: React.FC = () => {
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [ads, setAds] = useState<AdItem[]>([]);
   const [submissions, setSubmissions] = useState<TaskSubmission[]>([]);
-  const [userTasks, setUserTasks] = useState<UserTask[]>([]);
-  const [payments, setPayments] = useState<PaymentProof[]>([]);
   const [withdrawals, setWithdrawals] = useState<WithdrawalRequest[]>([]);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
 
@@ -45,7 +39,7 @@ export const AdminDashboardPage: React.FC = () => {
     let loaded = 0;
     const markDone = () => {
       loaded += 1;
-      if (loaded >= 5) setLoading(false);
+      if (loaded >= 4) setLoading(false);
     };
 
     const u1 = onSnapshot(
@@ -65,22 +59,6 @@ export const AdminDashboardPage: React.FC = () => {
       markDone
     );
     const u3 = onSnapshot(
-      collection(db, 'userTasks'),
-      (snap) => {
-        setUserTasks(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<UserTask, 'id'>) })));
-        markDone();
-      },
-      markDone
-    );
-    const u4 = onSnapshot(
-      collection(db, 'payments'),
-      (snap) => {
-        setPayments(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<PaymentProof, 'id'>) })));
-        markDone();
-      },
-      markDone
-    );
-    const u5 = onSnapshot(
       collection(db, 'withdrawals'),
       (snap) => {
         setWithdrawals(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<WithdrawalRequest, 'id'>) })));
@@ -88,21 +66,22 @@ export const AdminDashboardPage: React.FC = () => {
       },
       markDone
     );
-    const u6 = onSnapshot(
+    const u4 = onSnapshot(
+      collection(db, 'tasks'),
+      (snap) => {
+        setTasks(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<TaskItem, 'id'>) })));
+        markDone();
+      },
+      markDone
+    );
+    const u5 = onSnapshot(
       collection(db, 'ledger'),
       (snap) => {
         setLedger(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LedgerEntry, 'id'>) })));
       },
       () => setLedger([])
     );
-    const u7 = onSnapshot(
-      collection(db, 'tasks'),
-      (snap) => {
-        setTasks(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<TaskItem, 'id'>) })));
-      },
-      () => setTasks([])
-    );
-    const u8 = onSnapshot(
+    const u6 = onSnapshot(
       collection(db, 'ads'),
       (snap) => {
         setAds(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AdItem, 'id'>) })));
@@ -117,8 +96,6 @@ export const AdminDashboardPage: React.FC = () => {
       u4();
       u5();
       u6();
-      u7();
-      u8();
     };
   }, []);
 
@@ -129,8 +106,6 @@ export const AdminDashboardPage: React.FC = () => {
     const approvedProofs = submissions.filter((s) => s.status === 'approved').length;
     const rejectedProofs = submissions.filter((s) => s.status === 'rejected').length;
 
-    const pendingUserTasks = userTasks.filter((t) => t.status === 'pending').length;
-    const pendingPayments = payments.filter((p) => p.status === 'pending').length;
     const pendingWithdrawals = withdrawals.filter((w) => w.status === 'pending').length;
 
     const totalCoinsIssued = ledger
@@ -145,7 +120,6 @@ export const AdminDashboardPage: React.FC = () => {
             'tap_reward',
             'shortlink_reward',
             'leaderboard_reward',
-            'topup_credit',
             'admin_adjustment',
           ].includes(l.type)
       )
@@ -155,28 +129,22 @@ export const AdminDashboardPage: React.FC = () => {
       .filter((w) => w.status === 'approved')
       .reduce((sum, w) => sum + Number(w.netRs ?? w.amountRs ?? 0), 0);
 
-    const totalRevenueRs = payments
-      .filter((p) => p.status === 'approved')
-      .reduce((sum, p) => sum + Number(p.amountRs || 0), 0);
-
     return {
       totalUsers: users.length,
-      totalTasks: tasks.length + userTasks.length,
-      totalPayments: payments.length + withdrawals.length,
+      totalTasks: tasks.length,
+      activeTasks: tasks.filter((t) => t.status === 'active').length,
+      totalWithdrawals: withdrawals.length,
       totalAds: ads.length,
       activeAds: ads.filter((a) => a.active).length,
       activeToday,
       pendingProofs,
       approvedProofs,
       rejectedProofs,
-      pendingUserTasks,
-      pendingPayments,
       pendingWithdrawals,
       totalCoinsIssued,
       totalPaidOutRs,
-      totalRevenueRs,
     };
-  }, [users, tasks, ads, submissions, userTasks, payments, withdrawals, ledger]);
+  }, [users, tasks, ads, submissions, withdrawals, ledger]);
 
   const queueCards = [
     {
@@ -187,25 +155,25 @@ export const AdminDashboardPage: React.FC = () => {
       accent: 'text-[#DC143C]',
     },
     {
-      label: 'Pending User Tasks',
-      count: stats.pendingUserTasks,
-      to: '/admin/user-tasks',
-      icon: FolderKanban,
-      accent: 'text-[#003893] dark:text-blue-400',
-    },
-    {
-      label: 'Pending eSewa Payments',
-      count: stats.pendingPayments,
-      to: '/admin/payments',
-      icon: CreditCard,
-      accent: 'text-amber-600 dark:text-amber-400',
-    },
-    {
       label: 'Pending Withdrawals',
       count: stats.pendingWithdrawals,
       to: '/admin/withdrawals',
       icon: Wallet,
       accent: 'text-emerald-600 dark:text-emerald-400',
+    },
+    {
+      label: 'Active Tasks',
+      count: stats.activeTasks,
+      to: '/admin/tasks',
+      icon: CheckSquare,
+      accent: 'text-[#003893] dark:text-blue-400',
+    },
+    {
+      label: 'Active Ads',
+      count: stats.activeAds,
+      to: '/admin/ads',
+      icon: Megaphone,
+      accent: 'text-amber-600 dark:text-amber-400',
     },
   ];
 
@@ -225,13 +193,13 @@ export const AdminDashboardPage: React.FC = () => {
           Operations Overview
         </h1>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Live metrics directly from Firestore collections.
+          Live earning platform metrics, verification queues, and payout status.
         </p>
       </div>
 
-      {/* Primary KPI Row: Total Users, Total Tasks, Total Payments, Total Ads */}
+      {/* Primary KPI Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xs">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
             <span>Total Users</span>
             <Users className="w-4 h-4 text-[#003893] dark:text-blue-400" />
@@ -244,35 +212,35 @@ export const AdminDashboardPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xs">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
-            <span>Total Tasks</span>
+            <span>Tasks Catalog</span>
             <CheckSquare className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           </div>
           <p className="mt-2 text-2xl font-extrabold font-mono-num text-slate-900 dark:text-white">
             {formatCoins(stats.totalTasks)}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono-num">
-            {tasks.length} official · {userTasks.length} user tasks
+            {formatCoins(stats.activeTasks)} currently active
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xs">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
-            <span>Total Payments</span>
-            <CreditCard className="w-4 h-4 text-[#DC143C]" />
+            <span>Withdrawals</span>
+            <Wallet className="w-4 h-4 text-[#DC143C]" />
           </div>
           <p className="mt-2 text-2xl font-extrabold font-mono-num text-slate-900 dark:text-white">
-            {formatCoins(stats.totalPayments)}
+            {formatCoins(stats.totalWithdrawals)}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono-num">
             Paid out: {formatRs(stats.totalPaidOutRs)}
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xs">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
-            <span>Total Ads</span>
+            <span>Sponsored Ads</span>
             <Megaphone className="w-4 h-4 text-[#F5B301]" />
           </div>
           <p className="mt-2 text-2xl font-extrabold font-mono-num text-slate-900 dark:text-white">
@@ -286,7 +254,7 @@ export const AdminDashboardPage: React.FC = () => {
 
       {/* Economy Summary Row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex items-center justify-between">
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex items-center justify-between shadow-2xs">
           <div>
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Coins Issued</p>
             <p className="mt-1 text-xl font-extrabold font-mono-num text-slate-900 dark:text-white">
@@ -299,26 +267,26 @@ export const AdminDashboardPage: React.FC = () => {
           <Coins className="w-6 h-6 text-[#F5B301]" />
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex items-center justify-between">
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex items-center justify-between shadow-2xs">
           <div>
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Total Paid Out</p>
             <p className="mt-1 text-xl font-extrabold font-mono-num text-emerald-600 dark:text-emerald-400">
               {formatRs(stats.totalPaidOutRs)}
             </p>
-            <p className="text-[11px] text-slate-500">Verified eSewa withdrawals</p>
+            <p className="text-[11px] text-slate-500">Approved eSewa &amp; Khalti payouts</p>
           </div>
           <CheckCircle2 className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex items-center justify-between">
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex items-center justify-between shadow-2xs">
           <div>
-            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">eSewa Revenue</p>
-            <p className="mt-1 text-xl font-extrabold font-mono-num text-[#DC143C]">
-              {formatRs(stats.totalRevenueRs)}
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Verified Proofs</p>
+            <p className="mt-1 text-xl font-extrabold font-mono-num text-[#003893] dark:text-blue-400">
+              {formatCoins(stats.approvedProofs)}
             </p>
-            <p className="text-[11px] text-slate-500">Approved payment proofs</p>
+            <p className="text-[11px] text-slate-500">Approved task completions</p>
           </div>
-          <CreditCard className="w-6 h-6 text-[#DC143C]" />
+          <ClipboardCheck className="w-6 h-6 text-[#003893] dark:text-blue-400" />
         </div>
       </div>
 
@@ -330,7 +298,7 @@ export const AdminDashboardPage: React.FC = () => {
             <Link
               key={q.to}
               to={q.to}
-              className="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 hover:border-[#003893] transition flex flex-col justify-between"
+              className="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 hover:border-[#003893] transition flex flex-col justify-between shadow-2xs"
             >
               <div className="flex items-center justify-between">
                 <Icon className={`w-5 h-5 ${q.accent}`} />
@@ -350,7 +318,7 @@ export const AdminDashboardPage: React.FC = () => {
       </div>
 
       {/* Proof Review Distribution */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6">
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-2xs">
         <div className="flex items-center justify-between gap-4">
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-white">

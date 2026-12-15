@@ -1,7 +1,7 @@
 import React from 'react';
-import { MessageCircle } from 'lucide-react';
 import { useSettings } from '../contexts/SettingsContext';
 import { isSafeHttpUrl } from '../lib/utils';
+import { WhatsAppLogo } from './Illustrations';
 
 export const FloatingWhatsApp: React.FC = () => {
   const { app } = useSettings();
@@ -23,7 +23,7 @@ export const FloatingWhatsApp: React.FC = () => {
         aria-hidden="true"
         className="absolute inset-0 rounded-full bg-[#25D366]/40 animate-ping motion-reduce:animate-none"
       />
-      <MessageCircle className="w-6 h-6 relative z-10 fill-current" />
+      <WhatsAppLogo variant="glyph" className="w-7 h-7 relative z-10" />
     </a>
   );
 };

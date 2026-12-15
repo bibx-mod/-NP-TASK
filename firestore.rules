@@ -474,6 +474,38 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isExpectedReferralBonusDelta(delta) {
+      return (
+        exists(/databases/$(database)/documents/settings/economy)
+        && ('referralJoinBonusCoins' in get(/databases/$(database)/documents/settings/economy).data)
+        && get(/databases/$(database)/documents/settings/economy).data.referralJoinBonusCoins is int
+        && get(/databases/$(database)/documents/settings/economy).data.referralJoinBonusCoins >= 0
+        && get(/databases/$(database)/documents/settings/economy).data.referralJoinBonusCoins <= 5000
+        && delta == get(/databases/$(database)/documents/settings/economy).data.referralJoinBonusCoins
+      ) || (
+        (
+          !exists(/databases/$(database)/documents/settings/economy)
+          || !('referralJoinBonusCoins' in get(/databases/$(database)/documents/settings/economy).data)
+          || !(get(/databases/$(database)/documents/settings/economy).data.referralJoinBonusCoins is int)
+        )
+        && delta == 200
+      );
+    }
+
+    function isValidReferralLinkPayload(refUid, refCode) {
+      return refUid is string
+        && refUid.size() >= 1 && refUid.size() <= 128
+        && refUid != request.auth.uid
+        && refCode is string
+        && refCode.size() >= 4 && refCode.size() <= 24
+        && exists(/databases/$(database)/documents/referralCodes/$(refCode))
+        && get(/databases/$(database)/documents/referralCodes/$(refCode)).data.ownerUid == refUid
+        && existsAfter(/databases/$(database)/documents/referrals/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/referrals/$(request.auth.uid)).data.referrerId == refUid
+        && getAfter(/databases/$(database)/documents/referrals/$(request.auth.uid)).data.referredUserId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/referrals/$(request.auth.uid)).data.referralCode == refCode;
+    }
+
     // -------------------------------------------------------------------------
     // Collection Rules
     // -------------------------------------------------------------------------
@@ -515,9 +547,19 @@ service cloud.firestore {
         && isValidUserProfile(incoming())
         && incoming().uid == request.auth.uid
         && incoming().email.lower() == request.auth.token.email.lower()
-        && incoming().coinBalance == 0
         && incoming().lockedCoins == 0
-        && incoming().lifetimeCoins == 0
+        && (
+          (
+            incoming().coinBalance == 0
+            && incoming().lifetimeCoins == 0
+            && (!('referredBy' in incoming()) || incoming().referredBy == '' || incoming().referredBy == null)
+          )
+          || (
+            isValidReferralLinkPayload(incoming().referredBy, incoming().referredByCode)
+            && isExpectedReferralBonusDelta(incoming().coinBalance)
+            && incoming().lifetimeCoins == incoming().coinBalance
+          )
+        )
         && (!('promoteBalanceRs' in incoming()) || incoming().promoteBalanceRs == 0)
         && incoming().banned == false
         && incoming().createdAt == request.time
@@ -546,6 +588,7 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'displayName', 'photoURL', 'esewaNumber', 'esewaName',
             'language', 'theme', 'termsAcceptedAt', 'referralCode',
+            'referredBy', 'referredByCode',
             'coinBalance', 'lockedCoins', 'lifetimeCoins', 'promoteBalanceRs',
             'streakCount', 'lastCheckinDay', 'lastClaimedLinkId',
             'lastWatchAdAtMs', 'watchAdsDayIndex', 'watchAdsTodayCount',
@@ -555,6 +598,25 @@ service cloud.firestore {
           && incoming().coinBalance is int && incoming().coinBalance >= 0
           && (!('lockedCoins' in incoming()) || (incoming().lockedCoins is int && incoming().lockedCoins >= 0))
           && (!('lifetimeCoins' in incoming()) || (incoming().lifetimeCoins is int && incoming().lifetimeCoins >= 0))
+          && (
+            (
+              (
+                (!('referredBy' in existing()) && !('referredBy' in incoming()))
+                || (('referredBy' in existing()) && incoming().referredBy == existing().referredBy)
+              )
+              && (
+                (!('referredByCode' in existing()) && !('referredByCode' in incoming()))
+                || (('referredByCode' in existing()) && incoming().referredByCode == existing().referredByCode)
+              )
+            )
+            || (
+              (!('referredBy' in existing()) || existing().referredBy == '' || existing().referredBy == null)
+              && isValidReferralLinkPayload(incoming().referredBy, incoming().referredByCode)
+              && isExpectedReferralBonusDelta(incoming().coinBalance - existing().coinBalance)
+              && isExpectedReferralBonusDelta(incoming().lifetimeCoins - existing().lifetimeCoins)
+              && incoming().lockedCoins == existing().lockedCoins
+            )
+          )
           && (
             !('promoteBalanceRs' in incoming())
             || !('promoteBalanceRs' in existing())
@@ -594,6 +656,7 @@ service cloud.firestore {
             && (
               incoming().lifetimeCoins == 0
               || (exists(/databases/$(database)/documents/users/$(userId)) && incoming().lifetimeCoins == get(/databases/$(database)/documents/users/$(userId)).data.lifetimeCoins)
+              || (existsAfter(/databases/$(database)/documents/users/$(userId)) && incoming().lifetimeCoins == getAfter(/databases/$(database)/documents/users/$(userId)).data.lifetimeCoins)
             )
           )
           || isAdmin()
@@ -608,7 +671,14 @@ service cloud.firestore {
             request.auth.uid == userId
             && (
               (incoming().lifetimeCoins == existing().lifetimeCoins && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'maskedName', 'photoURL', 'updatedAt']))
-              || (exists(/databases/$(database)/documents/users/$(userId)) && incoming().lifetimeCoins == get(/databases/$(database)/documents/users/$(userId)).data.lifetimeCoins && incoming().lifetimeCoins >= existing().lifetimeCoins && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'maskedName', 'photoURL', 'lifetimeCoins', 'updatedAt']))
+              || (
+                incoming().lifetimeCoins >= existing().lifetimeCoins
+                && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'maskedName', 'photoURL', 'lifetimeCoins', 'updatedAt'])
+                && (
+                  (exists(/databases/$(database)/documents/users/$(userId)) && incoming().lifetimeCoins == get(/databases/$(database)/documents/users/$(userId)).data.lifetimeCoins)
+                  || (existsAfter(/databases/$(database)/documents/users/$(userId)) && incoming().lifetimeCoins == getAfter(/databases/$(database)/documents/users/$(userId)).data.lifetimeCoins)
+                )
+              )
             )
           )
           || isAdmin()
@@ -847,6 +917,7 @@ service cloud.firestore {
       );
       allow create: if isValidDocId(referralId)
         && isVerifiedUser()
+        && referralId == request.auth.uid
         && isValidReferralRecord(incoming())
         && incoming().referredUserId == request.auth.uid
         && incoming().totalCommissionCoins == 0

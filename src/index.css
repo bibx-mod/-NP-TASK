@@ -7,7 +7,8 @@
     --brand-blue: #003893;
     --brand-gold: #F5B301;
     --brand-orange: #FF7A00;
-    --app-font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+    --app-display-font: 'Sora', 'Mukta', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+    --app-font-family: 'Lexend', 'Mukta', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
     --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
   }
 
@@ -29,17 +30,28 @@
   }
 
   body {
-    line-height: 1.55;
+    line-height: 1.58;
     overflow-x: hidden;
   }
 
   h1,
   h2,
   h3,
-  h4 {
+  h4,
+  .font-display {
+    font-family: var(--app-display-font);
     line-height: 1.24;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.02em;
     text-wrap: balance;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #FF7A00;
+    outline-offset: 2px;
   }
 }
 
@@ -73,11 +85,16 @@
 }
 
 .np-card-hover {
-  transition: transform 0.22s var(--ease-expo), border-color 0.22s ease, box-shadow 0.22s ease;
+  transition: transform 0.2s var(--ease-expo), border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .np-card-hover:hover {
   transform: translateY(-2px);
+  box-shadow: 0 10px 26px -12px rgba(15, 23, 42, 0.14);
+}
+
+.dark .np-card-hover:hover {
+  box-shadow: 0 10px 26px -12px rgba(0, 0, 0, 0.5);
 }
 
 @keyframes nptask-marquee {

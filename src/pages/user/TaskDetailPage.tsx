@@ -24,7 +24,6 @@ import type { ImgBBUploadResult } from '../../lib/imgbb';
 import {
   coinsToRs,
   formatCoins,
-  formatRemainingTime,
   formatRs,
   formatUserFacingError,
   isSafeAssetUrl,
@@ -34,7 +33,7 @@ import { submitTaskProof } from '../../services/firestoreService';
 import { CoinIcon } from '../../components/Illustrations';
 import { ProofUploadBox } from '../../components/ProofUploadBox';
 import { CardSkeleton } from '../../components/Skeletons';
-import type { TaskItem, TaskSubmission, UserTask } from '../../types/models';
+import type { TaskItem, TaskSubmission } from '../../types/models';
 
 export const TaskDetailPage: React.FC = () => {
   const { taskId = '' } = useParams();
@@ -91,27 +90,6 @@ export const TaskDetailPage: React.FC = () => {
                   ? merged.iconUrl
                   : '',
             });
-          }
-        } else if (taskId.startsWith('ut_')) {
-          const realId = taskId.slice(3);
-          const snap = await getDoc(doc(db, 'userTasks', realId));
-          if (snap.exists() && active) {
-            const d = snap.data() as UserTask;
-            const isExpired = Boolean(d.expiresAtMs && d.expiresAtMs <= Date.now());
-            if (d.status === 'active' && !isExpired) {
-              setTaskData({
-                rawId: realId,
-                source: 'user',
-                title: d.title,
-                description: `Community promoted task by ${d.creatorName}`,
-                instructions: d.instructions,
-                targetUrl: d.targetUrl,
-                category: d.category,
-                rewardCoins: d.rewardCoins,
-                repeatable: false,
-                expiresAtMs: d.expiresAtMs,
-              });
-            }
           }
         } else {
           const snap = await getDoc(doc(db, 'tasks', taskId));
@@ -235,7 +213,6 @@ export const TaskDetailPage: React.FC = () => {
       (existingSub.status === 'pending' ||
         (!taskData.repeatable && existingSub.status === 'approved'))
   );
-  const timeLeft = formatRemainingTime(taskData.expiresAtMs, lang);
 
   return (
     <div className="max-w-2xl mx-auto space-y-4">
@@ -278,7 +255,6 @@ export const TaskDetailPage: React.FC = () => {
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
             {taskData.description || 'Follow every step below before uploading proof'}
-            {timeLeft ? ` · ${timeLeft}` : ''}
           </p>
         </div>
 

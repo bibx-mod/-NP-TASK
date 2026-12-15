@@ -95,6 +95,7 @@ export const DEFAULT_APP_SETTINGS: AppBrandingSettings = {
     'Welcome to Np Task! Use only one account per device and upload real task screenshots. Contact Help & Support for quick assistance.',
   announcementEnabled: true,
   fontPreset: DEFAULT_FONT_PRESET,
+  fontV2Migrated: true,
 };
 
 export const DEFAULT_ECONOMY_SETTINGS: EconomySettings = {
@@ -102,7 +103,9 @@ export const DEFAULT_ECONOMY_SETTINGS: EconomySettings = {
   minWithdrawRs: 50,
   withdrawalFeePercent: 0,
   onePendingWithdrawalOnly: true,
-  referralCommissionPercent: 10,
+  referralCommissionPercent: 5,
+  referralJoinBonusCoins: 200,
+  referralV2Migrated: true,
   referralBonusPaidByPlatform: true,
   tiktokTaskRewardCoins: FIXED_TIKTOK_REWARD_COINS,
   userTaskPlatformFeePercent: 0,
@@ -153,15 +156,13 @@ export const DEFAULT_TEXT_SETTINGS: TextsSettings = {
 1. Authentic Participation: You must complete tasks genuinely using your own real account. Fake, edited, or duplicate screenshots will lead to rejection and account suspension.
 2. One Account Policy: Each person is allowed one account. Multiple accounts, automated bots, or self-referrals are strictly prohibited.
 3. Coin Economy & Withdrawals: Coins have no cash value until verified and withdrawn via eSewa. Standard conversion rate is configured by the platform.
-4. Verification & Processing: Task proofs, Promote Wallet deposits, and eSewa withdrawals are reviewed by administrators. Fraudulent activity forfeits pending balances.
-5. Promoted Tasks: User-created promoted tasks run for their selected duration (e.g. 24h / 48h) and automatically expire afterwards.`,
+4. Verification & Processing: Task proofs and eSewa / Khalti withdrawals are reviewed by administrators. Fraudulent activity forfeits pending balances.`,
   termsBodyNe: `Np Task मा स्वागत छ। यो प्लेटफर्म प्रयोग गर्नुअघि तलका नियमहरू पालना गर्नुपर्नेछ:
 
 १. वास्तविक सहभागिता: प्रत्येक कार्य आफ्नै वास्तविक खाताबाट इमानदारीपूर्वक पूरा गर्नुपर्छ। नक्कली वा दोहोरिएको स्क्रिनसट पठाएमा खाता निलम्बन गरिनेछ।
 २. एक व्यक्ति एक खाता: एउटै व्यक्तिले एकभन्दा बढी खाता खोल्न वा आफैंलाई रेफर गर्न पाइँदैन।
-३. सिक्का र निकासी: प्रमाणित सिक्का मात्र eSewa मार्फत निकाल्न सकिन्छ।
-४. प्रमाणीकरण: कार्य प्रमाण, प्रमोट वालेट भुक्तानी र eSewa निकासी एडमिनद्वारा जाँच गरिनेछ।
-५. प्रचारित कार्यहरू: प्रयोगकर्ताले बनाएका कार्यहरू २४/४८ घण्टाको अवधि सकिएपछि स्वतः हट्छन्।`,
+३. सिक्का र निकासी: प्रमाणित सिक्का मात्र eSewa वा Khalti मार्फत निकाल्न सकिन्छ।
+४. प्रमाणीकरण: कार्य प्रमाण र eSewa / Khalti निकासी एडमिनद्वारा जाँच गरिनेछ।`,
   privacyBodyEn:
     'Np Task collects only your Google account name, email, profile photo, eSewa payout details you provide, and task verification screenshots hosted via ImgBB. We never sell your personal data.',
   privacyBodyNe:

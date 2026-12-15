@@ -34,13 +34,17 @@ export const RulesGuidePage: React.FC = () => {
       title: '3. Coin Rate & Payout Window',
       body: `${economy.coinsPerRupee} Coins = 1.00 Rs. Minimum withdrawal is ${economy.minWithdrawRs} Rs (${Math.round(
         economy.minWithdrawRs * economy.coinsPerRupee
-      )} Coins). Approved eSewa & Khalti payouts arrive within 12 to 24 hours.`,
+      )} Coins). Approved eSewa payouts arrive within 12 to 24 hours (Khalti coming soon).`,
     },
     {
       icon: FileCheck2,
       color: 'bg-blue-50 dark:bg-blue-950/50 text-[#003893] dark:text-blue-400',
-      title: '4. Fair Earning Channels',
-      body: 'Earn coins via Featured Tasks, Complete Links (1 claim per link), Watch Ads (+10 coins, up to daily slots), Tap Tap Challenge, and Daily Check-in.',
+      title: '4. Fair Earning & Referral Rewards',
+      body: `Earn coins via Tasks, Complete Links, Watch Ads, Tap Challenge, and Daily Check-in. Friends joining with your referral code get +${Number(
+        economy.referralJoinBonusCoins ?? 200
+      )} Coins immediately, and you earn ${Number(
+        economy.referralCommissionPercent ?? 5
+      )}% lifetime commission.`,
     },
   ];
 

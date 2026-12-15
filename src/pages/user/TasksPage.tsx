@@ -18,18 +18,13 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useI18n } from '../../contexts/I18nContext';
 import { useSettings } from '../../contexts/SettingsContext';
 import { db } from '../../lib/firebase';
-import {
-  formatCoins,
-  formatRemainingTime,
-  formatTimestamp,
-  isSafeAssetUrl,
-} from '../../lib/utils';
+import { formatCoins, formatTimestamp, isSafeAssetUrl } from '../../lib/utils';
 import { CoinIcon } from '../../components/Illustrations';
 import { EmptyState } from '../../components/EmptyState';
 import { CardSkeleton } from '../../components/Skeletons';
 import { CompleteLinksPanel } from '../../components/CompleteLinksPanel';
 import { BannerAdWidget } from '../../components/BannerAdWidget';
-import type { TaskCategory, TaskItem, TaskSubmission, UserTask } from '../../types/models';
+import type { TaskCategory, TaskItem, TaskSubmission } from '../../types/models';
 
 type TasksTab = 'all' | 'links' | 'pending' | 'approved';
 
@@ -67,7 +62,6 @@ export const TasksPage: React.FC = () => {
 
   const [tiktokDoc, setTiktokDoc] = useState<TaskItem | null>(null);
   const [adminTasks, setAdminTasks] = useState<TaskItem[]>([]);
-  const [userTasks, setUserTasks] = useState<UserTask[]>([]);
   const [activeLinksCount, setActiveLinksCount] = useState(0);
   const [submissions, setSubmissions] = useState<TaskSubmission[]>([]);
   const [loading, setLoading] = useState(true);
@@ -101,19 +95,6 @@ export const TasksPage: React.FC = () => {
       () => setLoading(false)
     );
 
-    const q2 = query(collection(db, 'userTasks'), where('status', '==', 'active'));
-    const unsub2 = onSnapshot(
-      q2,
-      (snap) => {
-        const now = Date.now();
-        const list = snap.docs
-          .map((d) => ({ id: d.id, ...(d.data() as Omit<UserTask, 'id'>) }))
-          .filter((u) => !u.expiresAtMs || u.expiresAtMs > now);
-        setUserTasks(list);
-      },
-      () => setUserTasks([])
-    );
-
     const qLinks = query(collection(db, 'shortLinks'), where('active', '==', true));
     const unsubLinks = onSnapshot(
       qLinks,
@@ -124,7 +105,6 @@ export const TasksPage: React.FC = () => {
     return () => {
       unsubSys();
       unsub1();
-      unsub2();
       unsubLinks();
     };
   }, []);
@@ -161,40 +141,21 @@ export const TasksPage: React.FC = () => {
       ...adminTasks,
     ].sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0));
 
-    return [
-      ...mergedOfficial.map((tItem) => ({
-        routeId: tItem.id,
-        rawId: tItem.id,
-        title: tItem.title,
-        summary: tItem.description || tItem.instructions.split('\n')[0] || 'Click and complete',
-        category: tItem.category,
-        rewardCoins:
-          tItem.id === SYSTEM_TIKTOK_TASK_ID ? FIXED_TIKTOK_REWARD_COINS : tItem.rewardCoins,
-        completedCount: tItem.completedCount || 0,
-        maxCompletions: tItem.maxCompletions || 0,
-        repeatable: Boolean(tItem.repeatable),
-        sourceLabel: 'Official Task',
-        iconUrl: tItem.iconUrl,
-        expiresAtMs: undefined as number | undefined,
-      })),
-      ...userTasks
-        .filter((u) => u.completedCount < u.maxCompletions)
-        .map((u) => ({
-          routeId: `ut_${u.id}`,
-          rawId: u.id,
-          title: u.title,
-          summary: u.instructions.split('\n')[0] || `By ${u.creatorName}`,
-          category: u.category,
-          rewardCoins: u.rewardCoins,
-          completedCount: u.completedCount,
-          maxCompletions: u.maxCompletions,
-          repeatable: false,
-          sourceLabel: `By ${u.creatorName}`,
-          iconUrl: undefined as string | undefined,
-          expiresAtMs: u.expiresAtMs,
-        })),
-    ];
-  }, [tiktokTask, adminTasks, userTasks]);
+    return mergedOfficial.map((tItem) => ({
+      routeId: tItem.id,
+      rawId: tItem.id,
+      title: tItem.title,
+      summary: tItem.description || tItem.instructions.split('\n')[0] || 'Click and complete',
+      category: tItem.category,
+      rewardCoins:
+        tItem.id === SYSTEM_TIKTOK_TASK_ID ? FIXED_TIKTOK_REWARD_COINS : tItem.rewardCoins,
+      completedCount: tItem.completedCount || 0,
+      maxCompletions: tItem.maxCompletions || 0,
+      repeatable: Boolean(tItem.repeatable),
+      sourceLabel: 'Official Task',
+      iconUrl: tItem.iconUrl,
+    }));
+  }, [tiktokTask, adminTasks]);
 
   const taskMetaById = useMemo(() => {
     const map = new Map<string, { category: TaskCategory; routeId: string; iconUrl?: string }>();
@@ -391,19 +352,19 @@ export const TasksPage: React.FC = () => {
                   Pending Proofs ({pendingSubs.length})
                 </button>
               ) : (
-                <Link
-                  to="/create-task"
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('links')}
                   className="inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-[#FF7A00] to-[#F97316] text-white px-5 py-2.5 text-sm font-bold"
                 >
-                  Promote a Task
-                </Link>
+                  Complete Links ({activeLinksCount})
+                </button>
               )
             }
           />
         ) : (
           <div className="space-y-3">
             {filteredAvailableTasks.map((item) => {
-              const timeLeft = formatRemainingTime(item.expiresAtMs, lang);
               const prevRejected = rejectedLatestByTaskId.get(item.rawId);
               return (
                 <Link
@@ -438,14 +399,6 @@ export const TasksPage: React.FC = () => {
                               <span aria-hidden="true">·</span>
                               <span className="font-mono-num">
                                 {item.completedCount}/{item.maxCompletions}
-                              </span>
-                            </>
-                          )}
-                          {timeLeft && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span className="font-mono-num font-bold text-amber-700 dark:text-amber-300">
-                                {timeLeft}
                               </span>
                             </>
                           )}

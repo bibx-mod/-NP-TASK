@@ -6,6 +6,7 @@ import {
   type User,
 } from 'firebase/auth';
 import {
+  collection,
   doc,
   getDoc,
   getDocFromServer,
@@ -46,6 +47,7 @@ interface AuthContextValue {
   signInWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
   pendingRefCode: string;
+  updatePendingRefCode: (code: string) => void;
   clearPendingRefCode: () => void;
 }
 
@@ -193,17 +195,43 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             uniqueCode = generateReferralCode(displayName);
           }
 
-          // Check pending referral code if provided via /?ref=CODE
+          // Check pending referral code (from /?ref=CODE or typed on Login screen)
+          let activePendingRef = pendingRefCode;
+          if (!activePendingRef) {
+            try {
+              activePendingRef = (
+                localStorage.getItem(REF_STORAGE_KEY) ||
+                localStorage.getItem('bibxop_pending_ref') ||
+                ''
+              )
+                .trim()
+                .toUpperCase();
+            } catch {
+              activePendingRef = '';
+            }
+          }
+
           let referrerId = '';
           let referrerCode = '';
-          if (pendingRefCode && pendingRefCode !== uniqueCode) {
+          let joinBonusCoins = 0;
+          if (activePendingRef && activePendingRef !== uniqueCode) {
             try {
-              const refCodeSnap = await getDoc(doc(db, 'referralCodes', pendingRefCode));
+              const [refCodeSnap, econSnap] = await Promise.all([
+                getDoc(doc(db, 'referralCodes', activePendingRef)),
+                getDoc(doc(db, 'settings', 'economy')),
+              ]);
               if (refCodeSnap.exists()) {
                 const refOwner = refCodeSnap.data()?.ownerUid;
                 if (refOwner && refOwner !== user.uid) {
                   referrerId = refOwner;
-                  referrerCode = pendingRefCode;
+                  referrerCode = activePendingRef;
+                  const rawBonus = econSnap.exists()
+                    ? econSnap.data()?.referralJoinBonusCoins
+                    : undefined;
+                  joinBonusCoins =
+                    typeof rawBonus === 'number' && Number.isFinite(rawBonus) && rawBonus >= 0
+                      ? Math.trunc(rawBonus)
+                      : 200;
                 }
               }
             } catch {
@@ -224,6 +252,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           })();
 
           initStep = 'users/createTransaction';
+          const bonusLedgerRef = doc(collection(db, 'ledger'));
           await runTransaction(db, async (tx) => {
             tx.set(userRef, {
               uid: user.uid,
@@ -231,9 +260,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               displayName,
               photoURL: safePhoto,
               role: hasAdminDoc ? 'admin' : 'user',
-              coinBalance: 0,
+              coinBalance: joinBonusCoins,
               lockedCoins: 0,
-              lifetimeCoins: 0,
+              lifetimeCoins: joinBonusCoins,
               promoteBalanceRs: 0,
               totalWithdrawnRs: 0,
               referralCode: uniqueCode,
@@ -267,7 +296,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               displayName,
               maskedName: maskDisplayName(displayName),
               photoURL: safePhoto,
-              lifetimeCoins: 0,
+              lifetimeCoins: joinBonusCoins,
               updatedAt: serverTimestamp(),
             });
 
@@ -281,6 +310,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp(),
               });
+
+              if (joinBonusCoins > 0) {
+                tx.set(bonusLedgerRef, {
+                  userId: user.uid,
+                  type: 'referral_bonus',
+                  amountCoins: joinBonusCoins,
+                  balanceAfter: joinBonusCoins,
+                  refId: referrerCode,
+                  note: `Referral welcome bonus (Code: ${referrerCode})`,
+                  createdAt: serverTimestamp(),
+                });
+              }
             }
           });
 
@@ -459,6 +500,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await signOut(auth);
   };
 
+  const updatePendingRefCode = (rawCode: string) => {
+    const clean = rawCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    try {
+      if (clean) {
+        localStorage.setItem(REF_STORAGE_KEY, clean);
+      } else {
+        localStorage.removeItem(REF_STORAGE_KEY);
+      }
+    } catch {
+      // ignore
+    }
+    setPendingRefCode(clean);
+  };
+
   const clearPendingRefCode = () => {
     try {
       localStorage.removeItem(REF_STORAGE_KEY);
@@ -485,6 +540,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         signInWithGoogle,
         logout,
         pendingRefCode,
+        updatePendingRefCode,
         clearPendingRefCode,
       }}
     >

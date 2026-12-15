@@ -580,7 +580,7 @@ export const AutoVideoAds: React.FC<AutoVideoAdsProps> = ({ adsArmed }) => {
 
       const canvasFont =
         getComputedStyle(document.documentElement).getPropertyValue('--app-font-family').trim() ||
-        '"Plus Jakarta Sans", "Noto Sans Devanagari", system-ui, sans-serif';
+        '"Lexend", "Mukta", "Noto Sans Devanagari", system-ui, sans-serif';
 
       ctx.fillStyle = '#FCD34D';
       ctx.font = `700 14px ${canvasFont}`;

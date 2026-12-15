@@ -54,16 +54,21 @@ export const SettingsProvider: React.FC<{
   const [checkin, setCheckin] = useState<CheckinSettings>(DEFAULT_CHECKIN_SETTINGS);
   const [loading, setLoading] = useState(true);
 
-  // Public settings (app, texts) readable pre-login for Splash / Terms / Title
+  // Public settings (app, texts, economy) readable pre-login for Splash / Login / Terms / Title
   useEffect(() => {
     const unsubApp = onSnapshot(
       doc(db, 'settings', 'app'),
       (snap) => {
         if (snap.exists()) {
           const incoming = snap.data() as Partial<AppBrandingSettings>;
+          const resolvedFont =
+            !incoming.fontV2Migrated && (!incoming.fontPreset || incoming.fontPreset === 'plus_jakarta')
+              ? DEFAULT_FONT_PRESET
+              : incoming.fontPreset || DEFAULT_FONT_PRESET;
           setApp({
             ...DEFAULT_APP_SETTINGS,
             ...incoming,
+            fontPreset: resolvedFont,
             logoUrl: isLegacyDeletedLogo(incoming.logoUrl) ? '' : incoming.logoUrl || '',
             developerLogoUrl: '',
           });
@@ -88,24 +93,20 @@ export const SettingsProvider: React.FC<{
       }
     );
 
-    return () => {
-      unsubApp();
-      unsubTexts();
-    };
-  }, []);
-
-  // Authenticated settings (economy, payment, integrations, checkin)
-  useEffect(() => {
-    if (!isAuthenticated) return;
-
     const unsubEconomy = onSnapshot(
       doc(db, 'settings', 'economy'),
       (snap) => {
         if (snap.exists()) {
           const incoming = snap.data() as Partial<EconomySettings>;
+          const migratedCommission =
+            !incoming.referralV2Migrated && incoming.referralCommissionPercent === 10
+              ? 5
+              : incoming.referralCommissionPercent ?? 5;
           setEconomy({
             ...DEFAULT_ECONOMY_SETTINGS,
             ...incoming,
+            referralCommissionPercent: migratedCommission,
+            referralJoinBonusCoins: incoming.referralJoinBonusCoins ?? 200,
             tapChallengeDirectUrl:
               !incoming.tapChallengeDirectUrl || isLegacyDirectLink(incoming.tapChallengeDirectUrl)
                 ? TAP_CHALLENGE_DIRECT_LINK
@@ -116,8 +117,21 @@ export const SettingsProvider: React.FC<{
           });
         }
       },
-      (err) => handleFirestoreError(err, OperationType.GET, 'settings/economy')
+      (err) => {
+        console.warn('Economy settings listener fallback:', err.message);
+      }
     );
+
+    return () => {
+      unsubApp();
+      unsubTexts();
+      unsubEconomy();
+    };
+  }, []);
+
+  // Authenticated settings (payment, integrations, checkin)
+  useEffect(() => {
+    if (!isAuthenticated) return;
 
     const unsubPayment = onSnapshot(
       doc(db, 'settings', 'payment'),
@@ -153,7 +167,6 @@ export const SettingsProvider: React.FC<{
     );
 
     return () => {
-      unsubEconomy();
       unsubPayment();
       unsubIntegrations();
       unsubCheckin();
@@ -242,6 +255,12 @@ export const SettingsProvider: React.FC<{
           if (!existing.appName || existing.appName === 'Bibxop') {
             updates.appName = 'Np Task';
           }
+          if (!existing.fontV2Migrated) {
+            if (!existing.fontPreset || existing.fontPreset === 'plus_jakarta') {
+              updates.fontPreset = DEFAULT_FONT_PRESET;
+            }
+            updates.fontV2Migrated = true;
+          }
           if (isLegacyDeletedLogo(existing.logoUrl)) {
             updates.logoUrl = '';
           }
@@ -264,6 +283,11 @@ export const SettingsProvider: React.FC<{
           }
           if (!existing.tapChallengeDirectUrl || isLegacyDirectLink(existing.tapChallengeDirectUrl)) {
             econUpdates.tapChallengeDirectUrl = TAP_CHALLENGE_DIRECT_LINK;
+          }
+          if (!existing.referralV2Migrated) {
+            econUpdates.referralJoinBonusCoins = 200;
+            econUpdates.referralCommissionPercent = 5;
+            econUpdates.referralV2Migrated = true;
           }
           if (Object.keys(econUpdates).length > 0) {
             await updateDoc(ref, {

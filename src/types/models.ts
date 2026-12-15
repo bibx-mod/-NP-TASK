@@ -122,6 +122,7 @@ export interface AppBrandingSettings {
   announcementBanner: string;
   announcementEnabled: boolean;
   fontPreset?: FontPresetId;
+  fontV2Migrated?: boolean;
   updatedAt?: any;
   updatedBy?: string;
 }
@@ -132,6 +133,8 @@ export interface EconomySettings {
   withdrawalFeePercent: number;
   onePendingWithdrawalOnly: boolean;
   referralCommissionPercent: number;
+  referralJoinBonusCoins?: number;
+  referralV2Migrated?: boolean;
   referralBonusPaidByPlatform: boolean;
   tiktokTaskRewardCoins: number;
   userTaskPlatformFeePercent: number;

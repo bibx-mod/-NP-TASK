@@ -20,7 +20,6 @@ import {
   Megaphone,
   Menu,
   Moon,
-  PlusCircle,
   Shield,
   ShieldCheck,
   Sun,
@@ -183,6 +182,9 @@ export const UserLayout: React.FC = () => {
     );
   }
 
+  const refPct = Number(economy.referralCommissionPercent ?? 5);
+  const joinBonus = Number(economy.referralJoinBonusCoins ?? 200);
+
   const sidebarItems = [
     { to: '/', label: 'Tasks Dashboard', icon: ListChecks },
     { to: '/tasks', label: 'Available Tasks', icon: CheckSquare },
@@ -190,10 +192,9 @@ export const UserLayout: React.FC = () => {
     { to: '/ads', label: 'Watch Ads', icon: Megaphone },
     { to: '/tap-challenge', label: 'Tap Tap Challenge', icon: Hand },
     { to: '/checkin', label: 'Daily Check-in', icon: CalendarCheck },
-    { to: '/create-task', label: 'Promote Task', icon: PlusCircle },
     { to: '/submissions', label: 'My Proofs', icon: ClipboardCheck },
-    { to: '/wallet', label: 'Wallet / Deposit', icon: Wallet },
-    { to: '/referrals', label: 'Refer & Earn 10%', icon: Users },
+    { to: '/wallet', label: 'Wallet & Withdraw', icon: Wallet },
+    { to: '/referrals', label: `Refer & Earn ${refPct}%`, icon: Users },
     { to: '/leaderboard', label: 'Leaderboard', icon: Trophy },
     { to: '/notifications', label: 'Alerts', icon: Bell, badge: unreadCount },
     { to: '/profile', label: 'My Profile', icon: UserIcon },
@@ -204,15 +205,13 @@ export const UserLayout: React.FC = () => {
 
   const drawerMenuItems = [
     { to: '/', label: 'Tasks Dashboard', icon: ListChecks },
-    { to: '/wallet', label: 'Wallet / Deposit', icon: Wallet },
-    { to: '/wallet?tab=deposit', label: 'Deposit Money (QR)', icon: PlusCircle },
+    { to: '/wallet', label: 'Wallet & Withdraw', icon: Wallet },
     { to: '/tasks', label: 'All Tasks', icon: CheckSquare },
     { to: '/complete-links', label: 'Complete Links', icon: Link2 },
     { to: '/ads', label: 'Watch Ads (+10 Coins)', icon: Megaphone },
     { to: '/tap-challenge', label: 'Tap Tap Challenge', icon: Hand },
     { to: '/checkin', label: 'Daily Check-in', icon: CalendarCheck },
-    { to: '/create-task', label: 'Promote Task', icon: PlusCircle },
-    { to: '/referrals', label: 'Refer & Earn 10%', icon: Users },
+    { to: '/referrals', label: `Refer & Earn ${refPct}% (+${joinBonus})`, icon: Users },
     { to: '/leaderboard', label: 'Top Earners', icon: Trophy },
     { to: '/profile', label: 'My Profile', icon: UserIcon },
     { to: '/rules', label: 'Rules & Guide', icon: FileText },
@@ -223,12 +222,12 @@ export const UserLayout: React.FC = () => {
   const mobileTabs = [
     { to: '/', label: t('navHome'), icon: Home },
     { to: '/tasks', label: t('navTasks'), icon: CheckSquare },
-    { to: '/create-task', label: 'Promote', icon: PlusCircle },
+    { to: '/ads', label: 'Watch Ads', icon: Megaphone },
     { to: '/wallet', label: t('navWallet'), icon: Wallet },
     { to: '/profile', label: t('navProfile'), icon: UserIcon },
   ];
 
-  const topLevelPaths = ['/', '/tasks', '/create-task', '/wallet', '/profile'];
+  const topLevelPaths = ['/', '/tasks', '/ads', '/wallet', '/profile'];
   const isDeepRoute = !topLevelPaths.includes(location.pathname);
 
   const handleStepBack = () => {
@@ -247,14 +246,14 @@ export const UserLayout: React.FC = () => {
   const renderBrandWordmark = () => {
     if (appTitle.trim().toLowerCase() === 'np task') {
       return (
-        <span className="font-extrabold text-lg tracking-tight truncate">
+        <span className="font-display font-extrabold text-lg tracking-tight truncate">
           <span className="text-slate-900 dark:text-white">Np</span>
           <span className="text-amber-500">Task</span>
         </span>
       );
     }
     return (
-      <span className="font-extrabold text-lg tracking-tight text-slate-900 dark:text-white truncate">
+      <span className="font-display font-extrabold text-lg tracking-tight text-slate-900 dark:text-white truncate">
         {appTitle}
       </span>
     );

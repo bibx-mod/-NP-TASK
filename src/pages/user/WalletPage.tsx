@@ -2,7 +2,7 @@ import React from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { WithdrawPanel, type WalletPanelTab } from '../../components/WithdrawPanel';
 
-const VALID_TABS: WalletPanelTab[] = ['request', 'deposit', 'history', 'ledger'];
+const VALID_TABS: WalletPanelTab[] = ['request', 'history', 'ledger'];
 
 export const WalletPage: React.FC = () => {
   const [searchParams] = useSearchParams();

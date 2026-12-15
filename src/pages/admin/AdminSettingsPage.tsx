@@ -1,10 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Save, Trash2, Type, Upload } from 'lucide-react';
-import {
-  APP_LOGO_PATH,
-  DEFAULT_PROMOTION_PACKAGES,
-  FIXED_TIKTOK_REWARD_COINS,
-} from '../../config/constants';
+import { APP_LOGO_PATH, FIXED_TIKTOK_REWARD_COINS } from '../../config/constants';
 import {
   DEFAULT_FONT_PRESET,
   FONT_PRESETS,
@@ -17,11 +13,11 @@ import { useSettings } from '../../contexts/SettingsContext';
 import { useToast } from '../../contexts/ToastContext';
 import { saveSettingsSection } from '../../services/firestoreService';
 
-type TabKey = 'branding' | 'economy' | 'payment' | 'integrations' | 'texts';
+type TabKey = 'branding' | 'economy' | 'integrations' | 'texts';
 
 export const AdminSettingsPage: React.FC = () => {
   const { firebaseUser } = useAuth();
-  const { app, economy, payment, integrations, texts } = useSettings();
+  const { app, economy, integrations, texts } = useSettings();
   const { showToast } = useToast();
 
   const [tab, setTab] = useState<TabKey>('branding');
@@ -30,8 +26,6 @@ export const AdminSettingsPage: React.FC = () => {
 
   const [brandForm, setBrandForm] = useState(app);
   const [econForm, setEconForm] = useState(economy);
-  const [tiersInput, setTiersInput] = useState(economy.paymentTiersRs.join(', '));
-  const [payForm, setPayForm] = useState(payment);
   const [intForm, setIntForm] = useState(integrations);
   const [textForm, setTextForm] = useState(texts);
 
@@ -40,11 +34,7 @@ export const AdminSettingsPage: React.FC = () => {
   }, []);
 
   useEffect(() => setBrandForm(app), [app]);
-  useEffect(() => {
-    setEconForm(economy);
-    setTiersInput((economy.paymentTiersRs || [10, 20, 50, 100]).join(', '));
-  }, [economy]);
-  useEffect(() => setPayForm(payment), [payment]);
+  useEffect(() => setEconForm(economy), [economy]);
   useEffect(() => setIntForm(integrations), [integrations]);
   useEffect(() => setTextForm(texts), [texts]);
 
@@ -76,26 +66,17 @@ export const AdminSettingsPage: React.FC = () => {
       if (tab === 'branding') {
         await saveSettingsSection(
           'app',
-          { ...brandForm, developerLogoUrl: '' },
+          { ...brandForm, developerLogoUrl: '', fontV2Migrated: true },
           firebaseUser.uid,
           firebaseUser.email
         );
       } else if (tab === 'economy') {
-        const parsedTiers = tiersInput
-          .split(',')
-          .map((s) => Number(s.trim()))
-          .filter((n) => !Number.isNaN(n) && n > 0);
         const payload = {
           ...econForm,
           tiktokTaskRewardCoins: FIXED_TIKTOK_REWARD_COINS,
-          paymentTiersRs: parsedTiers.length > 0 ? parsedTiers : [10, 20, 50, 100],
-          promotionPackages: econForm.promotionPackages?.length
-            ? econForm.promotionPackages
-            : DEFAULT_PROMOTION_PACKAGES,
+          referralV2Migrated: true,
         };
         await saveSettingsSection('economy', payload, firebaseUser.uid, firebaseUser.email);
-      } else if (tab === 'payment') {
-        await saveSettingsSection('payment', payForm, firebaseUser.uid, firebaseUser.email);
       } else if (tab === 'integrations') {
         await saveSettingsSection('integrations', intForm, firebaseUser.uid, firebaseUser.email);
       } else if (tab === 'texts') {
@@ -116,7 +97,7 @@ export const AdminSettingsPage: React.FC = () => {
           Platform Settings
         </h1>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Every business rule, branding detail, eSewa account, and API integration is configurable live here.
+          Configure app branding, typography, earning &amp; payout rates, and legal policies cleanly in one place.
         </p>
       </div>
 
@@ -124,8 +105,7 @@ export const AdminSettingsPage: React.FC = () => {
         {(
           [
             ['branding', 'Branding & Links'],
-            ['economy', 'Economy & Rates'],
-            ['payment', 'eSewa / Khalti QR'],
+            ['economy', 'Earning & Payouts'],
             ['integrations', 'Storage & ImgBB'],
             ['texts', 'Legal Texts'],
           ] as [TabKey, string][]
@@ -307,7 +287,10 @@ export const AdminSettingsPage: React.FC = () => {
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-extrabold text-slate-900 dark:text-white">
+                        <span
+                          style={{ fontFamily: preset.displayFamily }}
+                          className="text-sm font-extrabold text-slate-900 dark:text-white"
+                        >
                           {preset.name}
                         </span>
                         {selected ? (
@@ -467,8 +450,8 @@ export const AdminSettingsPage: React.FC = () => {
         )}
 
         {tab === 'economy' && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-500 mb-1">
                   Coins per Rs 1 NPR
@@ -506,12 +489,24 @@ export const AdminSettingsPage: React.FC = () => {
                   className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm font-mono-num"
                 />
               </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-500 mb-1">
-                  Referral Commission (%)
+                  Friend Join Bonus (Coins)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={5000}
+                  value={econForm.referralJoinBonusCoins ?? 200}
+                  onChange={(e) =>
+                    setEconForm({ ...econForm, referralJoinBonusCoins: Number(e.target.value) })
+                  }
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm font-mono-num"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Lifetime Commission (%)
                 </label>
                 <input
                   type="number"
@@ -522,49 +517,9 @@ export const AdminSettingsPage: React.FC = () => {
                   className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm font-mono-num"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 mb-1">
-                  User Task Platform Fee (%)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={50}
-                  value={econForm.userTaskPlatformFeePercent}
-                  onChange={(e) => setEconForm({ ...econForm, userTaskPlatformFeePercent: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm font-mono-num"
-                />
-              </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 mb-1">
-                  eSewa Task Payment Tiers (Rs, comma-separated)
-                </label>
-                <input
-                  type="text"
-                  value={tiersInput}
-                  onChange={(e) => setTiersInput(e.target.value)}
-                  placeholder="50, 100, 250, 500"
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm font-mono-num"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 mb-1">
-                  Min Reward per Completion (Coins)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  value={econForm.minUserTaskRewardCoins}
-                  onChange={(e) => setEconForm({ ...econForm, minUserTaskRewardCoins: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm font-mono-num"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2.5 pt-2">
+            <div className="space-y-2.5 pt-1">
               <label className="flex items-center gap-2.5 text-sm font-medium cursor-pointer">
                 <input
                   type="checkbox"
@@ -573,15 +528,6 @@ export const AdminSettingsPage: React.FC = () => {
                   className="h-4 w-4 rounded border-slate-300"
                 />
                 Allow only 1 pending withdrawal per user at a time
-              </label>
-              <label className="flex items-center gap-2.5 text-sm font-medium cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={econForm.allowCustomPaymentAmount}
-                  onChange={(e) => setEconForm({ ...econForm, allowCustomPaymentAmount: e.target.checked })}
-                  className="h-4 w-4 rounded border-slate-300"
-                />
-                Allow custom NPR amounts on eSewa task/top-up payments
               </label>
               <label className="flex items-center gap-2.5 text-sm font-medium cursor-pointer">
                 <input
@@ -708,169 +654,6 @@ export const AdminSettingsPage: React.FC = () => {
           </div>
         )}
 
-        {tab === 'payment' && (
-          <div className="space-y-5">
-            <div className="rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/20 p-4 space-y-3">
-              <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
-                eSewa Receiver Details
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-1">
-                    Admin eSewa ID / Mobile Number
-                  </label>
-                  <input
-                    type="text"
-                    value={payForm.esewaId}
-                    onChange={(e) => setPayForm({ ...payForm, esewaId: e.target.value })}
-                    placeholder="98XXXXXXXX"
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm font-mono-num"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-1">
-                    eSewa Account Holder Name
-                  </label>
-                  <input
-                    type="text"
-                    value={payForm.esewaAccountName}
-                    onChange={(e) => setPayForm({ ...payForm, esewaAccountName: e.target.value })}
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 mb-1">
-                  eSewa QR Code Image URL
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="url"
-                    value={payForm.esewaQrUrl}
-                    onChange={(e) => setPayForm({ ...payForm, esewaQrUrl: e.target.value })}
-                    placeholder="https://..."
-                    className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm"
-                  />
-                  <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold cursor-pointer">
-                    <Upload className="w-4 h-4" />
-                    {uploadingField === 'qr' ? '...' : 'Upload QR'}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) void handleImageUpload(f, (url) => setPayForm((p) => ({ ...p, esewaQrUrl: url })), 'qr');
-                      }}
-                    />
-                  </label>
-                </div>
-                {payForm.esewaQrUrl && isSafeAssetUrl(payForm.esewaQrUrl) && (
-                  <img
-                    src={payForm.esewaQrUrl}
-                    alt="eSewa QR Preview"
-                    referrerPolicy="no-referrer"
-                    className="mt-3 w-28 h-28 rounded-xl object-contain bg-white p-1.5 border border-slate-200"
-                  />
-                )}
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-purple-200 dark:border-purple-900/60 bg-purple-50/40 dark:bg-purple-950/20 p-4 space-y-3">
-              <p className="text-xs font-extrabold uppercase tracking-wider text-purple-800 dark:text-purple-300">
-                Khalti Receiver Details
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-1">
-                    Admin Khalti ID / Mobile Number
-                  </label>
-                  <input
-                    type="text"
-                    value={payForm.khaltiId || ''}
-                    onChange={(e) => setPayForm({ ...payForm, khaltiId: e.target.value })}
-                    placeholder="98XXXXXXXX"
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm font-mono-num"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-1">
-                    Khalti Account Holder Name
-                  </label>
-                  <input
-                    type="text"
-                    value={payForm.khaltiAccountName || ''}
-                    onChange={(e) => setPayForm({ ...payForm, khaltiAccountName: e.target.value })}
-                    placeholder="Np Task Admin"
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 mb-1">
-                  Khalti QR Code Image URL
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="url"
-                    value={payForm.khaltiQrUrl || ''}
-                    onChange={(e) => setPayForm({ ...payForm, khaltiQrUrl: e.target.value })}
-                    placeholder="https://..."
-                    className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm"
-                  />
-                  <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold cursor-pointer">
-                    <Upload className="w-4 h-4" />
-                    {uploadingField === 'khalti_qr' ? '...' : 'Upload QR'}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) void handleImageUpload(f, (url) => setPayForm((p) => ({ ...p, khaltiQrUrl: url })), 'khalti_qr');
-                      }}
-                    />
-                  </label>
-                </div>
-                {payForm.khaltiQrUrl && isSafeAssetUrl(payForm.khaltiQrUrl) && (
-                  <img
-                    src={payForm.khaltiQrUrl}
-                    alt="Khalti QR Preview"
-                    referrerPolicy="no-referrer"
-                    className="mt-3 w-28 h-28 rounded-xl object-contain bg-white p-1.5 border border-slate-200"
-                  />
-                )}
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-500 mb-1">
-                Payment Instructions (English)
-              </label>
-              <textarea
-                rows={3}
-                value={payForm.paymentInstructionsEn}
-                onChange={(e) => setPayForm({ ...payForm, paymentInstructionsEn: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-500 mb-1">
-                Payment Instructions (नेपाली)
-              </label>
-              <textarea
-                rows={3}
-                value={payForm.paymentInstructionsNe}
-                onChange={(e) => setPayForm({ ...payForm, paymentInstructionsNe: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm"
-              />
-            </div>
-          </div>
-        )}
-
         {tab === 'integrations' && (
           <div className="space-y-4">
             <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 p-3.5 text-xs text-emerald-900 dark:text-emerald-200">
@@ -878,7 +661,7 @@ export const AdminSettingsPage: React.FC = () => {
             </div>
 
             <div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 p-3.5 text-xs text-amber-900 dark:text-amber-200">
-              Note: Task &amp; eSewa screenshots upload directly to ImgBB. Enter your ImgBB API key below (saved securely in Firestore) or set <span className="font-mono-num font-bold">VITE_IMGBB_API_KEY</span> in Vercel Environment Variables.
+              Note: Task proof screenshots and profile photos upload directly to ImgBB. Enter your ImgBB API key below (saved securely in Firestore) or set <span className="font-mono-num font-bold">VITE_IMGBB_API_KEY</span> in Vercel Environment Variables.
             </div>
 
             <div>
